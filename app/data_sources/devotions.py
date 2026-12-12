@@ -53,6 +53,31 @@ class DivineMercyChaplet:
         return asdict(self)
 
 
+@dataclass(frozen=True)
+class AdorationMeditation:
+    """One guided meditation for a Eucharistic Holy Hour."""
+
+    title: str
+    scripture: str
+    reflection: str
+
+
+@dataclass(frozen=True)
+class HolyHour:
+    """A complete hour of Eucharistic adoration with hymns and meditations."""
+
+    title: str
+    opening_hymn: str
+    exposition_prayer: str
+    meditations: tuple[AdorationMeditation, ...]
+    silence_guidance: str
+    closing_hymn: str
+    benediction_prayer: str
+
+    def to_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+
 _WAY_OF_THE_CROSS = WayOfCross(
     title="The Way of the Cross",
     opening=(
@@ -282,6 +307,108 @@ _DIVINE_MERCY_CHAPLET = DivineMercyChaplet(
 )
 
 
+_HOLY_HOUR = HolyHour(
+    title="Eucharistic Holy Hour",
+    opening_hymn=(
+        "O Salutaris Hostia\n"
+        "Quae caeli pandis ostium:\n"
+        "Bella premunt hostilia,\n"
+        "Da robur, fer auxilium.\n\n"
+        "O saving Victim, opening wide\n"
+        "The gate of heaven to man below,\n"
+        "Our foes press on from every side,\n"
+        "Thine aid supply, thy strength bestow.\n\n"
+        "Uni trinoque Domino\n"
+        "Sit sempiterna gloria,\n"
+        "Qui vitam sine termino\n"
+        "Nobis donet in patria. Amen.\n\n"
+        "To thy great name be endless praise,\n"
+        "Immortal Godhead, One in Three!\n"
+        "O grant us endless length of days\n"
+        "In our true native land with thee. Amen."
+    ),
+    exposition_prayer=(
+        "My Lord Jesus Christ, I believe you are truly present here in the Blessed Sacrament. "
+        "I come not because I am worthy, but because you have called me. Speak, Lord; your servant is listening."
+    ),
+    meditations=(
+        AdorationMeditation(
+            title="The Bread of Life",
+            scripture="John 6:35, 51",
+            reflection=(
+                "Jesus says, 'I am the bread of life.' In the Eucharist he does not give us a symbol "
+                "of himself but his own body and blood. Sit with that: the God who made the universe "
+                "waits for you in something as small and ordinary as bread."
+            ),
+        ),
+        AdorationMeditation(
+            title="Real Presence, Hidden Love",
+            scripture="Luke 24:30-31",
+            reflection=(
+                "At Emmaus, the disciples recognized him in the breaking of the bread. "
+                "Here he is just as truly present, though hidden from our eyes. "
+                "Faith does not need to see everything; it only needs to stay a little while."
+            ),
+        ),
+        AdorationMeditation(
+            title="Mercy Poured Out",
+            scripture="John 19:34",
+            reflection=(
+                "From the pierced Heart of Christ came blood and water. "
+                "The same Heart is before you now, overflowing with mercy for the whole world. "
+                "Bring him what you cannot carry alone."
+            ),
+        ),
+        AdorationMeditation(
+            title="Sent to Serve",
+            scripture="John 13:14-15; Matthew 25:40",
+            reflection=(
+                "At the Last Supper, Jesus washed his disciples' feet. Adoration is never an escape "
+                "from the world: the one you receive here sends you back to love the people he loves, "
+                "especially the poor and forgotten."
+            ),
+        ),
+    ),
+    silence_guidance=(
+        "Spend a few minutes in silence. You do not need many words. Repeat one phrase slowly, "
+        "such as 'Jesus, I trust in you' or 'Speak, Lord, your servant is listening.' "
+        "The Quiet Contemplation Timer in the Lectio tab can hold the time for you."
+    ),
+    closing_hymn=(
+        "Tantum ergo Sacramentum\n"
+        "Veneremur cernui:\n"
+        "Et antiquum documentum\n"
+        "Novo cedat ritui:\n"
+        "Praestet fides supplementum\n"
+        "Sensuum defectui.\n\n"
+        "Down in adoration falling,\n"
+        "Lo! the sacred Host we hail,\n"
+        "Lo! o'er ancient forms departing\n"
+        "Newer rites of grace prevail;\n"
+        "Faith for all defects supplying,\n"
+        "Where the feeble senses fail.\n\n"
+        "Genitori, Genitoque\n"
+        "Laus et jubilatio,\n"
+        "Salus, honor, virtus quoque\n"
+        "Sit et benedictio:\n"
+        "Procedenti ab utroque\n"
+        "Compar sit laudatio. Amen.\n\n"
+        "To the everlasting Father,\n"
+        "And the Son who reigns on high\n"
+        "With the Holy Spirit proceeding\n"
+        "Forth from each eternally,\n"
+        "Be salvation, honor, blessing,\n"
+        "Might and endless majesty. Amen."
+    ),
+    benediction_prayer=(
+        "Lord Jesus, you give yourself to us in the Eucharist and remain with us night and day. "
+        "Remain with me when I leave this place. Make my life a little tabernacle of your presence, "
+        "and let everyone I meet today find in me a reflection of your gentleness. "
+        "Jesus, I trust in you. Amen."
+    ),
+)
+
+
 def way_of_the_cross() -> WayOfCross:
     """Return the complete Stations of the Cross devotion."""
     return _WAY_OF_THE_CROSS
@@ -290,3 +417,8 @@ def way_of_the_cross() -> WayOfCross:
 def divine_mercy_chaplet() -> DivineMercyChaplet:
     """Return the complete Divine Mercy Chaplet."""
     return _DIVINE_MERCY_CHAPLET
+
+
+def holy_hour() -> HolyHour:
+    """Return the guided Eucharistic Holy Hour."""
+    return _HOLY_HOUR

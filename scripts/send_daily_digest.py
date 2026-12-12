@@ -56,12 +56,19 @@ async def send_digest(
     else:
         reply = service.daily_briefing(target_date=target_date, offline=offline, demo=use_demo)
         header = f"Good morning — {reply.liturgy.date} ({reply.liturgy.celebration_title})\n\n"
+        open_intentions = service.journal.list_intentions(status="open", limit=5)
+        intentions_block = (
+            "\n\nIn your prayers today:\n"
+            + "\n".join(f"• {intention.text}" for intention in open_intentions)
+            if open_intentions
+            else ""
+        )
         audio_path = None
         if include_voice:
             audio_path, _ = await synthesizer.synthesize_mp3(reply.reflection)
         action = BotAction(
             chat_id=chat_id,
-            text=header + reply.reflection,
+            text=header + reply.reflection + intentions_block,
             audio_path=audio_path,
             audio_title=f"Cor ad Cor — {reply.liturgy.date}",
         )

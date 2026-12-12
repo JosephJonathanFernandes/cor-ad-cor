@@ -9,7 +9,7 @@ import secrets
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
@@ -19,8 +19,11 @@ from pydantic import BaseModel, Field
 from app import __version__
 from app.config import get_settings
 from app.data_sources.calendar_view import get_liturgical_month
-from app.data_sources.devotions import divine_mercy_chaplet, way_of_the_cross
+from app.data_sources.devotions import divine_mercy_chaplet, holy_hour, way_of_the_cross
+from app.data_sources.examination import examination_of_conscience
 from app.data_sources.hours import get_prayer_for_hour
+from app.data_sources.novenas import novena_templates
+from app.data_sources.obligations import obligations_for_month
 from app.data_sources.prayers import list_prayers
 from app.data_sources.rosary import get_rosary_for_date
 from app.data_sources.scripture import canon_summary, lookup_passage
@@ -103,6 +106,29 @@ class BookmarkCreateRequest(BaseModel):
     title: str = Field(..., min_length=2, max_length=200)
     content: str = Field(..., min_length=5, max_length=12000)
     ccc_citations: list[str] = Field(default_factory=list)
+
+
+class IntentionCreateRequest(BaseModel):
+    """Payload for saving a local prayer intention."""
+
+    text: str = Field(..., min_length=2, max_length=500)
+    note: str = Field(default="", max_length=1000)
+
+
+class IntentionUpdateRequest(BaseModel):
+    """Payload for answering, reopening, or annotating a prayer intention."""
+
+    status: Literal["open", "answered"] | None = None
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class NovenaCreateRequest(BaseModel):
+    """Payload for beginning a nine-day novena."""
+
+    title: str = Field(..., min_length=2, max_length=120)
+    intention: str = Field(default="", max_length=1000)
+    prayer: str = Field(default="", max_length=4000)
+    daily_intentions: list[str] = Field(default_factory=list, max_length=9)
 
 
 def _serialize_ccc_hits(hits: list[CatechismHit]) -> list[dict[str, Any]]:
@@ -304,6 +330,10 @@ def create_app(
     def get_divine_mercy_chaplet() -> dict[str, Any]:
         return divine_mercy_chaplet().to_dict()
 
+    @application.get("/api/v1/devotions/holy-hour")
+    def get_eucharistic_holy_hour() -> dict[str, Any]:
+        return holy_hour().to_dict()
+
     @application.get("/api/v1/hours")
     def get_liturgical_hour_prayer(
         hour: int | None = Query(default=None, ge=0, le=23),
@@ -320,12 +350,24 @@ def create_app(
         service: CompanionService = Depends(get_service),
     ) -> dict[str, Any]:
         today = dt.date.today()
-        return get_liturgical_month(
-            year or today.year,
-            month or today.month,
+        resolved_year = year or today.year
+        resolved_month = month or today.month
+        month_view = get_liturgical_month(
+            resolved_year,
+            resolved_month,
             cache_dir=service.settings.data_dir / "cache",
             offline=offline,
         )
+        obligations = obligations_for_month(resolved_year, resolved_month)
+        for day in month_view.get("days", []):
+            item = obligations.get(str(day.get("date", "")))
+            if item is not None:
+                day["obligations"] = item.to_dict()
+        month_view["region_note"] = (
+            "Holy days, fasting, and abstinence follow United States norms; "
+            "check your local diocese for transfers and dispensations."
+        )
+        return month_view
 
     @application.get("/api/v1/daily")
     def get_daily_briefing(
@@ -464,6 +506,101 @@ def create_app(
                 demo=payload.demo,
             )
         )
+
+    @application.get("/api/v1/confession/examination")
+    def get_examination_of_conscience() -> dict[str, Any]:
+        return examination_of_conscience().to_dict()
+
+    @application.get("/api/v1/intentions")
+    def list_prayer_intentions(
+        status: str | None = Query(default=None, pattern="^(open|answered)$"),
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        intentions = service.journal.list_intentions(status=status)
+        return {
+            "total": len(intentions),
+            "intentions": [asdict(intention) for intention in intentions],
+        }
+
+    @application.post("/api/v1/intentions")
+    def create_prayer_intention(
+        payload: IntentionCreateRequest,
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        intention = service.journal.add_intention(text=payload.text, note=payload.note)
+        return asdict(intention)
+
+    @application.patch("/api/v1/intentions/{intention_id}")
+    def update_prayer_intention(
+        intention_id: int,
+        payload: IntentionUpdateRequest,
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        updated = service.journal.update_intention(
+            intention_id,
+            status=payload.status,
+            note=payload.note,
+        )
+        if updated is None:
+            raise HTTPException(status_code=404, detail=f"Prayer intention {intention_id} not found.")
+        return asdict(updated)
+
+    @application.delete("/api/v1/intentions/{intention_id}")
+    def delete_prayer_intention(
+        intention_id: int,
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        if not service.journal.delete_intention(intention_id):
+            raise HTTPException(status_code=404, detail=f"Prayer intention {intention_id} not found.")
+        return {"status": "deleted", "id": intention_id}
+
+    @application.get("/api/v1/novenas/templates")
+    def get_novena_templates() -> dict[str, Any]:
+        templates = novena_templates()
+        return {"total": len(templates), "templates": [t.to_dict() for t in templates]}
+
+    @application.get("/api/v1/novenas")
+    def list_novenas(
+        status: str | None = Query(default=None, pattern="^(active|completed)$"),
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        novenas = service.journal.list_novenas(status=status)
+        return {
+            "total": len(novenas),
+            "novenas": [{**asdict(n), "total_days": n.total_days} for n in novenas],
+        }
+
+    @application.post("/api/v1/novenas")
+    def create_novena(
+        payload: NovenaCreateRequest,
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        novena = service.journal.add_novena(
+            title=payload.title,
+            intention=payload.intention,
+            prayer=payload.prayer,
+            daily_intentions=payload.daily_intentions,
+        )
+        return {**asdict(novena), "total_days": novena.total_days}
+
+    @application.post("/api/v1/novenas/{novena_id}/pray")
+    def pray_novena_day(
+        novena_id: int,
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        updated = service.journal.pray_novena(novena_id)
+        if updated is None:
+            raise HTTPException(status_code=404, detail=f"Novena {novena_id} not found.")
+        return {**asdict(updated), "total_days": updated.total_days}
+
+    @application.delete("/api/v1/novenas/{novena_id}")
+    def delete_novena(
+        novena_id: int,
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        if not service.journal.delete_novena(novena_id):
+            raise HTTPException(status_code=404, detail=f"Novena {novena_id} not found.")
+        return {"status": "deleted", "id": novena_id}
 
     @application.get("/api/v1/memory")
     def get_season_memory(

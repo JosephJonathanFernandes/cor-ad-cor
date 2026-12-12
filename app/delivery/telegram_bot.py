@@ -30,6 +30,8 @@ WELCOME_MESSAGE = (
     "• /angelus — The Angelus (or Regina Caeli in Easter) & Gospel Canticle for this hour\n"
     "• /prayer [morning|evening|trust|confession|eucharist] — Classic Catholic prayers\n"
     "• /ccc <topic> — Search the Catechism of the Catholic Church\n"
+    "• /intend <who or what> — Save a prayer intention\n"
+    "• /intentions — Review your prayer intentions\n"
     "• /wipe — Clear your saved local season memory (Clean Slate)\n\n"
     "Or simply send any honest sentence about what you're carrying today to bring it alongside today's Mass readings.\n\n"
     "(Pastoral boundary: Cor ad Cor is a prayerful companion, not a substitute for therapy or Confession with a priest.)"
@@ -219,6 +221,40 @@ class TelegramCompanionBot:
             for h in hits:
                 lines.append(f"\n[{h.citation}] {h.section}\n{h.text}")
             return BotAction(chat_id=chat_id, text="\n".join(lines))
+
+        if lower.startswith("/intentions"):
+            intentions = self.service.journal.list_intentions(limit=10)
+            if not intentions:
+                return BotAction(
+                    chat_id=chat_id,
+                    text=(
+                        "No prayer intentions saved yet.\n"
+                        "Add one with:\n/intend For my grandmother's health"
+                    ),
+                )
+            lines = ["Your prayer intentions:"]
+            for intention in intentions:
+                mark = "✓" if intention.status == "answered" else "•"
+                lines.append(f"\n{mark} [{intention.id}] {intention.text}")
+                if intention.note:
+                    lines.append(f"    {intention.note}")
+            return BotAction(chat_id=chat_id, text="\n".join(lines))
+
+        if lower.startswith("/intend"):
+            text = raw_text[len("/intend") :].strip()
+            if len(text) < 2:
+                return BotAction(
+                    chat_id=chat_id,
+                    text="Usage: /intend <who or what you are praying for>",
+                )
+            intention = self.service.journal.add_intention(text=text)
+            return BotAction(
+                chat_id=chat_id,
+                text=(
+                    f"Saved intention #{intention.id}: {intention.text}\n\n"
+                    "I will keep it before the Lord with you."
+                ),
+            )
 
         if lower.startswith("/wipe"):
             deleted = self.service.clear_memory()

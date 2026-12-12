@@ -91,6 +91,38 @@ class BookmarkEntry:
 
 
 @dataclass(frozen=True)
+class Novena:
+    """A nine-day prayer commitment with daily progress."""
+
+    id: int
+    created_at: str
+    title: str
+    intention: str
+    prayer: str
+    started_on: str
+    days_completed: int = 0
+    last_prayed_on: str = ""
+    status: str = "active"
+    daily_intentions: list[str] = field(default_factory=list)
+
+    @property
+    def total_days(self) -> int:
+        return 9
+
+
+@dataclass(frozen=True)
+class PrayerIntention:
+    """A local prayer intention with an open/answered state."""
+
+    id: int
+    created_at: str
+    text: str
+    status: str = "open"
+    note: str = ""
+    answered_at: str = ""
+
+
+@dataclass(frozen=True)
 class SeasonMemorySummary:
     """Aggregated spiritual continuity patterns across a liturgical season."""
 
@@ -170,6 +202,34 @@ class JournalStore:
                     title TEXT NOT NULL,
                     content TEXT NOT NULL,
                     ccc_citations_json TEXT NOT NULL DEFAULT '[]'
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS prayer_intentions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    created_at TEXT NOT NULL,
+                    text TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'open',
+                    note TEXT NOT NULL DEFAULT '',
+                    answered_at TEXT NOT NULL DEFAULT ''
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS novenas (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    created_at TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    intention TEXT NOT NULL DEFAULT '',
+                    prayer TEXT NOT NULL DEFAULT '',
+                    started_on TEXT NOT NULL,
+                    days_completed INTEGER NOT NULL DEFAULT 0,
+                    last_prayed_on TEXT NOT NULL DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'active',
+                    daily_intentions_json TEXT NOT NULL DEFAULT '[]'
                 )
                 """
             )
@@ -367,5 +427,207 @@ class JournalStore:
         """Remove a single saved bookmark by ID."""
         with self._connection() as conn:
             cursor = conn.execute("DELETE FROM bookmarks WHERE id = ?", (bookmark_id,))
+            conn.commit()
+            return int(cursor.rowcount or 0) > 0
+
+    @staticmethod
+    def _row_to_intention(row: sqlite3.Row) -> PrayerIntention:
+        return PrayerIntention(
+            id=int(row["id"]),
+            created_at=str(row["created_at"]),
+            text=str(row["text"]),
+            status=str(row["status"]),
+            note=str(row["note"]),
+            answered_at=str(row["answered_at"]),
+        )
+
+    def add_intention(self, *, text: str, note: str = "") -> PrayerIntention:
+        """Save a prayer intention locally and return the stored record."""
+        cleaned = text.strip()
+        if not cleaned:
+            raise ValueError("Prayer intention text cannot be empty.")
+        now_iso = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
+        with self._connection() as conn:
+            cursor = conn.execute(
+                """
+                INSERT INTO prayer_intentions (created_at, text, status, note, answered_at)
+                VALUES (?, ?, 'open', ?, '')
+                """,
+                (now_iso, cleaned, note.strip()),
+            )
+            conn.commit()
+            intention_id = int(cursor.lastrowid or 0)
+        return PrayerIntention(
+            id=intention_id,
+            created_at=now_iso,
+            text=cleaned,
+            note=note.strip(),
+        )
+
+    def list_intentions(
+        self,
+        *,
+        status: str | None = None,
+        limit: int = 100,
+    ) -> list[PrayerIntention]:
+        """Return prayer intentions, open ones first, optionally filtered by status."""
+        query = "SELECT * FROM prayer_intentions"
+        params: list[object] = []
+        if status:
+            query += " WHERE status = ?"
+            params.append(status)
+        query += " ORDER BY CASE WHEN status = 'answered' THEN 1 ELSE 0 END, id DESC LIMIT ?"
+        params.append(limit)
+        with self._connection() as conn:
+            rows = conn.execute(query, params).fetchall()
+        return [self._row_to_intention(row) for row in rows]
+
+    def get_intention(self, intention_id: int) -> PrayerIntention | None:
+        """Return one intention by ID."""
+        with self._connection() as conn:
+            row = conn.execute(
+                "SELECT * FROM prayer_intentions WHERE id = ?",
+                (intention_id,),
+            ).fetchone()
+        return self._row_to_intention(row) if row is not None else None
+
+    def update_intention(
+        self,
+        intention_id: int,
+        *,
+        status: str | None = None,
+        note: str | None = None,
+    ) -> PrayerIntention | None:
+        """Update an intention's status/note; marks (or clears) the answered timestamp."""
+        current = self.get_intention(intention_id)
+        if current is None:
+            return None
+
+        new_status = status if status in ("open", "answered") else current.status
+        new_note = current.note if note is None else note.strip()
+        answered_at = current.answered_at
+        if new_status == "answered" and current.status != "answered":
+            answered_at = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
+        elif new_status == "open":
+            answered_at = ""
+
+        with self._connection() as conn:
+            conn.execute(
+                "UPDATE prayer_intentions SET status = ?, note = ?, answered_at = ? WHERE id = ?",
+                (new_status, new_note, answered_at, intention_id),
+            )
+            conn.commit()
+        return self.get_intention(intention_id)
+
+    def delete_intention(self, intention_id: int) -> bool:
+        """Remove a prayer intention by ID."""
+        with self._connection() as conn:
+            cursor = conn.execute("DELETE FROM prayer_intentions WHERE id = ?", (intention_id,))
+            conn.commit()
+            return int(cursor.rowcount or 0) > 0
+
+    @staticmethod
+    def _row_to_novena(row: sqlite3.Row) -> Novena:
+        return Novena(
+            id=int(row["id"]),
+            created_at=str(row["created_at"]),
+            title=str(row["title"]),
+            intention=str(row["intention"]),
+            prayer=str(row["prayer"]),
+            started_on=str(row["started_on"]),
+            days_completed=int(row["days_completed"]),
+            last_prayed_on=str(row["last_prayed_on"]),
+            status=str(row["status"]),
+            daily_intentions=_load_json_list(row["daily_intentions_json"]),
+        )
+
+    def add_novena(
+        self,
+        *,
+        title: str,
+        intention: str = "",
+        prayer: str = "",
+        daily_intentions: list[str] | None = None,
+        started_on: str | None = None,
+    ) -> Novena:
+        """Start a nine-day novena and return the stored record."""
+        cleaned = title.strip()
+        if not cleaned:
+            raise ValueError("Novena title cannot be empty.")
+        now_iso = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
+        start = started_on or dt.date.today().isoformat()
+        intentions = [str(i).strip() for i in (daily_intentions or []) if str(i).strip()][:9]
+        with self._connection() as conn:
+            cursor = conn.execute(
+                """
+                INSERT INTO novenas (
+                    created_at, title, intention, prayer, started_on,
+                    days_completed, last_prayed_on, status, daily_intentions_json
+                )
+                VALUES (?, ?, ?, ?, ?, 0, '', 'active', ?)
+                """,
+                (
+                    now_iso,
+                    cleaned,
+                    intention.strip(),
+                    prayer.strip(),
+                    start,
+                    json.dumps(intentions),
+                ),
+            )
+            conn.commit()
+            novena_id = int(cursor.lastrowid or 0)
+        return Novena(
+            id=novena_id,
+            created_at=now_iso,
+            title=cleaned,
+            intention=intention.strip(),
+            prayer=prayer.strip(),
+            started_on=start,
+            daily_intentions=intentions,
+        )
+
+    def list_novenas(self, *, status: str | None = None, limit: int = 50) -> list[Novena]:
+        """Return novenas, active ones first."""
+        query = "SELECT * FROM novenas"
+        params: list[object] = []
+        if status:
+            query += " WHERE status = ?"
+            params.append(status)
+        query += " ORDER BY CASE WHEN status = 'completed' THEN 1 ELSE 0 END, id DESC LIMIT ?"
+        params.append(limit)
+        with self._connection() as conn:
+            rows = conn.execute(query, params).fetchall()
+        return [self._row_to_novena(row) for row in rows]
+
+    def get_novena(self, novena_id: int) -> Novena | None:
+        """Return one novena by ID."""
+        with self._connection() as conn:
+            row = conn.execute("SELECT * FROM novenas WHERE id = ?", (novena_id,)).fetchone()
+        return self._row_to_novena(row) if row is not None else None
+
+    def pray_novena(self, novena_id: int) -> Novena | None:
+        """Mark today's day of a novena as prayed (at most once per calendar day)."""
+        current = self.get_novena(novena_id)
+        if current is None:
+            return None
+        today = dt.date.today().isoformat()
+        if current.status != "active" or current.last_prayed_on == today:
+            return current
+
+        days = min(current.days_completed + 1, current.total_days)
+        status = "completed" if days >= current.total_days else "active"
+        with self._connection() as conn:
+            conn.execute(
+                "UPDATE novenas SET days_completed = ?, last_prayed_on = ?, status = ? WHERE id = ?",
+                (days, today, status, novena_id),
+            )
+            conn.commit()
+        return self.get_novena(novena_id)
+
+    def delete_novena(self, novena_id: int) -> bool:
+        """Remove a novena by ID."""
+        with self._connection() as conn:
+            cursor = conn.execute("DELETE FROM novenas WHERE id = ?", (novena_id,))
             conn.commit()
             return int(cursor.rowcount or 0) > 0

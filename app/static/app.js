@@ -22,6 +22,9 @@ const state = {
   timerInterval: null,
   rosaryDecade: 1,
   rosaryBead: 0, // 0=Our Father, 1..10=Hail Marys, 11=Glory Be
+  calendarYear: null,
+  calendarMonth: null,
+  novenaTemplates: [],
 };
 
 const els = {
@@ -45,7 +48,17 @@ const els = {
   scriptureResult: document.getElementById("scripture-result"),
   stationsList: document.getElementById("stations-list"),
   divineMercyList: document.getElementById("divine-mercy-list"),
+  holyHourList: document.getElementById("holy-hour-list"),
   bookmarksImportInput: document.getElementById("bookmarks-import-input"),
+  examinationNote: document.getElementById("examination-note"),
+  examinationHowTo: document.getElementById("examination-how-to"),
+  examinationList: document.getElementById("examination-list"),
+  actOfContrition: document.getElementById("act-of-contrition"),
+  confessionalGuide: document.getElementById("confessional-guide"),
+  intentionForm: document.getElementById("intention-form"),
+  intentionInput: document.getElementById("intention-input"),
+  intentionsList: document.getElementById("intentions-list"),
+  intentionsCount: document.getElementById("intentions-count"),
   cccSearchForm: document.getElementById("ccc-search-form"),
   cccSearchInput: document.getElementById("ccc-search-input"),
   tabDaily: document.getElementById("tab-daily"),
@@ -115,6 +128,17 @@ const els = {
   journalImportInput: document.getElementById("journal-import-input"),
   calendarMonthTitle: document.getElementById("calendar-month-title"),
   calendarList: document.getElementById("calendar-list"),
+  calendarPrev: document.getElementById("calendar-prev"),
+  calendarNext: document.getElementById("calendar-next"),
+  calendarThisMonth: document.getElementById("calendar-this-month"),
+  calendarRegionNote: document.getElementById("calendar-region-note"),
+  offlineBadge: document.getElementById("offline-badge"),
+  novenaForm: document.getElementById("novena-form"),
+  novenaTemplate: document.getElementById("novena-template"),
+  novenaIntention: document.getElementById("novena-intention"),
+  novenaTemplateDescription: document.getElementById("novena-template-description"),
+  novenasList: document.getElementById("novenas-list"),
+  novenasCount: document.getElementById("novenas-count"),
   beadDecadeLabel: document.getElementById("bead-decade-label"),
   beadStepLabel: document.getElementById("bead-step-label"),
   beadRow: document.getElementById("bead-row"),
@@ -128,6 +152,81 @@ const els = {
   hourDevotionTitle: document.getElementById("hour-devotion-title"),
   hourDevotionText: document.getElementById("hour-devotion-text"),
 };
+
+/**
+ * Tiny IndexedDB cache for GET API responses. When the network is unavailable,
+ * the last successful response for the same resource is served instead.
+ */
+const offlineCache = {
+  dbPromise: null,
+  open() {
+    if (!("indexedDB" in window)) return Promise.resolve(null);
+    if (!this.dbPromise) {
+      this.dbPromise = new Promise((resolve) => {
+        const request = indexedDB.open("cor-ad-cor-cache", 1);
+        request.onupgradeneeded = () => {
+          const db = request.result;
+          if (!db.objectStoreNames.contains("responses")) {
+            db.createObjectStore("responses");
+          }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => resolve(null);
+      });
+    }
+    return this.dbPromise;
+  },
+  async get(key) {
+    const db = await this.open();
+    if (!db) return null;
+    return new Promise((resolve) => {
+      const request = db.transaction("responses", "readonly").objectStore("responses").get(key);
+      request.onsuccess = () => resolve(request.result || null);
+      request.onerror = () => resolve(null);
+    });
+  },
+  async set(key, value) {
+    const db = await this.open();
+    if (!db) return;
+    return new Promise((resolve) => {
+      const tx = db.transaction("responses", "readwrite");
+      tx.objectStore("responses").put(value, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  },
+};
+
+function cacheKeyFor(url) {
+  const parsed = new URL(url, window.location.origin);
+  parsed.searchParams.delete("offline");
+  return parsed.pathname + parsed.search;
+}
+
+function showOfflineBadge() {
+  if (els.offlineBadge) els.offlineBadge.hidden = false;
+}
+
+async function cachedJson(url) {
+  const key = cacheKeyFor(url);
+  try {
+    const res = await fetch(url);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.detail || `Request failed (${res.status})`);
+    }
+    await offlineCache.set(key, { savedAt: Date.now(), data });
+    if (els.offlineBadge) els.offlineBadge.hidden = true;
+    return data;
+  } catch (err) {
+    const cached = await offlineCache.get(key);
+    if (cached) {
+      showOfflineBadge();
+      return cached.data;
+    }
+    throw err;
+  }
+}
 
 function escapeHtml(text) {
   const div = document.createElement("div");
@@ -400,56 +499,101 @@ async function loadLiturgyContext() {
     date: state.date,
     offline: String(state.offline),
   });
-  const [litRes, rosRes] = await Promise.all([
-    fetch(`/api/v1/liturgy?${params}`),
-    fetch(`/api/v1/rosary?${new URLSearchParams({ date: state.date })}`),
-  ]);
-  if (litRes.ok) {
-    const data = await litRes.json();
-    renderLiturgy(data.liturgy);
-    renderSeasonGuide(data.season_guide);
-    renderCccList(data.ccc_citations);
-    await loadHourPrayer(data.liturgy?.season || "Ordinary Time");
-  }
-  if (rosRes.ok) {
-    const rosary = await rosRes.json();
-    renderRosary(rosary);
+  try {
+    const [liturgyData, rosaryData] = await Promise.all([
+      cachedJson(`/api/v1/liturgy?${params}`),
+      cachedJson(`/api/v1/rosary?${new URLSearchParams({ date: state.date })}`),
+    ]);
+    renderLiturgy(liturgyData.liturgy);
+    renderSeasonGuide(liturgyData.season_guide);
+    renderCccList(liturgyData.ccc_citations);
+    renderRosary(rosaryData);
+    await loadHourPrayer(liturgyData.liturgy?.season || "Ordinary Time");
+  } catch {
+    if (els.readingsList) {
+      els.readingsList.innerHTML = `<p class="muted-placeholder">Readings are unavailable offline until this day has been opened once online.</p>`;
+    }
+    if (els.saintBody) {
+      els.saintBody.innerHTML = `<p class="muted-placeholder">Saint information is unavailable offline.</p>`;
+    }
   }
   await loadCalendarMonth();
 }
 
+function shiftCalendarMonth(delta) {
+  if (!state.calendarYear) {
+    const [y, m] = state.date.split("-").map(Number);
+    state.calendarYear = y;
+    state.calendarMonth = m;
+  }
+  let year = state.calendarYear;
+  let month = state.calendarMonth + delta;
+  if (month < 1) {
+    month = 12;
+    year -= 1;
+  } else if (month > 12) {
+    month = 1;
+    year += 1;
+  }
+  state.calendarYear = year;
+  state.calendarMonth = month;
+  loadCalendarMonth();
+}
+
 async function loadCalendarMonth() {
   if (!els.calendarList) return;
-  const [y, m] = state.date.split("-").map(Number);
+  const [fallbackYear, fallbackMonth] = state.date.split("-").map(Number);
+  if (!state.calendarYear) state.calendarYear = fallbackYear;
+  if (!state.calendarMonth) state.calendarMonth = fallbackMonth;
+  const y = state.calendarYear;
+  const m = state.calendarMonth;
   try {
     const params = new URLSearchParams({
       year: String(y),
       month: String(m),
       offline: String(state.offline),
     });
-    const res = await fetch(`/api/v1/calendar?${params}`);
-    if (!res.ok) return;
-    const data = await res.json();
+    const data = await cachedJson(`/api/v1/calendar?${params}`);
     if (els.calendarMonthTitle) {
-      els.calendarMonthTitle.textContent = `${data.month_name} ${data.year} — Feasts & Sundays`;
+      els.calendarMonthTitle.textContent = `${data.month_name} ${data.year} — Saints & Feasts`;
     }
-    // Show Sundays, Solemnities, Feasts, and the currently selected date
+    if (els.calendarRegionNote) {
+      els.calendarRegionNote.textContent = data.region_note || "";
+    }
+    // Sundays, solemnities/feasts, memorials, obligation days, and the selected date.
     const highlights = (data.days || []).filter(
-      (d) => d.is_major || d.date === state.date || d.rank === "memorial"
+      (d) =>
+        d.is_major ||
+        d.date === state.date ||
+        (d.rank || "").includes("memorial") ||
+        d.obligations
     );
     els.calendarList.innerHTML = highlights
-      .map(
-        (d) => `
+      .map((d) => {
+        const ob = d.obligations || null;
+        const badges = [];
+        if (ob && ob.is_holy_day) {
+          badges.push(
+            `<span class="calendar-badge badge-holy" title="${escapeHtml(ob.holy_day_title)}">Holy Day</span>`
+          );
+        }
+        if (ob && ob.is_fasting) {
+          badges.push(`<span class="calendar-badge badge-fast" title="${escapeHtml(ob.note)}">Fast &amp; Abstain</span>`);
+        } else if (ob && ob.is_abstinence) {
+          badges.push(`<span class="calendar-badge badge-abstain" title="${escapeHtml(ob.note)}">Abstain</span>`);
+        }
+        return `
         <button type="button" class="calendar-row ${d.date === state.date ? "active-day" : ""}" data-cal-date="${escapeHtml(d.date)}">
           <span class="liturgy-dot" data-colour="${escapeHtml(d.colour || "green")}"></span>
           <span class="calendar-date-label">${escapeHtml(d.weekday)} ${d.day}</span>
           <span style="flex:1;">${escapeHtml(d.title)}</span>
+          ${badges.join("")}
         </button>
-      `
-      )
+      `;
+      })
       .join("");
   } catch {
-    // Non-blocking
+    els.calendarList.innerHTML = `<p class="muted-placeholder">This month is unavailable offline until it has been opened once online.</p>`;
   }
 }
 
@@ -523,9 +667,24 @@ async function generateDailyBriefing({ demo = false } = {}) {
         resolve();
       });
 
-      es.addEventListener("error", (evt) => {
+      es.addEventListener("error", async (evt) => {
         es.close();
         if (!streamedText) {
+          // If the network dropped, prefer the last cached briefing for this date.
+          const cached = await cachedJson(`/api/v1/daily?${params}`).catch(() => null);
+          if (cached) {
+            renderLiturgy(cached.liturgy);
+            renderCccList(cached.ccc_citations);
+            state.reflections.daily = cached.reflection;
+            els.dailyTelemetry.hidden = false;
+            els.dailyProviderPill.textContent = formatProviderBadge(
+              cached.llm,
+              cached.citation_verification
+            );
+            els.dailyReflectionBody.innerHTML = renderReflectionHtml(cached.reflection);
+            resolve();
+            return;
+          }
           let msg = "Failed to stream daily reflection.";
           try {
             if (evt.data) msg = JSON.parse(evt.data).detail || msg;
@@ -544,11 +703,7 @@ async function generateDailyBriefing({ demo = false } = {}) {
   }
 
   try {
-    const res = await fetch(`/api/v1/daily?${params}`);
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.detail || "Failed to generate daily reflection.");
-    }
+    const data = await cachedJson(`/api/v1/daily?${params}`);
     renderLiturgy(data.liturgy);
     renderCccList(data.ccc_citations);
     state.reflections.daily = data.reflection;
@@ -568,9 +723,7 @@ async function loadHourPrayer(season) {
   try {
     const hour = new Date().getHours();
     const params = new URLSearchParams({ hour: String(hour), season: season || "Ordinary Time" });
-    const res = await fetch(`/api/v1/hours?${params}`);
-    if (!res.ok) return;
-    const hp = await res.json();
+    const hp = await cachedJson(`/api/v1/hours?${params}`);
     els.btnHourPrayer.textContent = hp.label || "Hour Prayer";
     els.hourCanticleEyebrow.textContent = `${hp.label} • ${hp.canticle_citation}`;
     els.hourCanticleTitle.textContent = hp.canticle_title;
@@ -929,6 +1082,9 @@ function bindEvents() {
   els.dateInput.addEventListener("change", () => {
     if (els.dateInput.value) {
       state.date = els.dateInput.value;
+      const [year, month] = state.date.split("-").map(Number);
+      state.calendarYear = year;
+      state.calendarMonth = month;
       loadLiturgyContext();
     }
   });
@@ -1077,6 +1233,83 @@ function bindEvents() {
     });
   }
 
+  if (els.intentionForm) {
+    els.intentionForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = (els.intentionInput.value || "").trim();
+      if (text.length < 2) {
+        els.intentionInput.focus();
+        return;
+      }
+      await fetch("/api/v1/intentions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+      });
+      els.intentionInput.value = "";
+      await loadIntentions();
+    });
+  }
+
+  if (els.novenaTemplate) {
+    els.novenaTemplate.addEventListener("change", updateNovenaTemplateDescription);
+  }
+  if (els.novenaForm) {
+    els.novenaForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const chosen = state.novenaTemplates.find((t) => t.id === els.novenaTemplate.value);
+      if (!chosen) return;
+      await fetch("/api/v1/novenas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: chosen.title,
+          intention: (els.novenaIntention.value || "").trim(),
+          prayer: chosen.prayer,
+          daily_intentions: chosen.daily_intentions || [],
+        }),
+      });
+      els.novenaIntention.value = "";
+      await loadNovenas();
+    });
+  }
+  if (els.novenasList) {
+    els.novenasList.addEventListener("click", async (e) => {
+      const prayBtn = e.target.closest(".btn-pray-novena");
+      if (prayBtn) {
+        await fetch(`/api/v1/novenas/${prayBtn.dataset.novenaId}/pray`, { method: "POST" });
+        await loadNovenas();
+        return;
+      }
+      const deleteBtn = e.target.closest(".btn-delete-novena");
+      if (deleteBtn) {
+        await fetch(`/api/v1/novenas/${deleteBtn.dataset.novenaId}`, { method: "DELETE" });
+        await loadNovenas();
+      }
+    });
+  }
+
+  if (els.intentionsList) {
+    els.intentionsList.addEventListener("click", async (e) => {
+      const toggle = e.target.closest(".btn-toggle-intention");
+      if (toggle) {
+        const nextStatus = toggle.dataset.intentionStatus === "answered" ? "open" : "answered";
+        await fetch(`/api/v1/intentions/${toggle.dataset.intentionId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: nextStatus }),
+        });
+        await loadIntentions();
+        return;
+      }
+      const deleteBtn = e.target.closest(".btn-delete-intention");
+      if (deleteBtn) {
+        await fetch(`/api/v1/intentions/${deleteBtn.dataset.intentionId}`, { method: "DELETE" });
+        await loadIntentions();
+      }
+    });
+  }
+
   els.cccSearchForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const q = els.cccSearchInput.value.trim();
@@ -1146,6 +1379,21 @@ function bindEvents() {
     switchSourceTab("readings");
     loadLiturgyContext();
   });
+
+  if (els.calendarPrev) {
+    els.calendarPrev.addEventListener("click", () => shiftCalendarMonth(-1));
+  }
+  if (els.calendarNext) {
+    els.calendarNext.addEventListener("click", () => shiftCalendarMonth(1));
+  }
+  if (els.calendarThisMonth) {
+    els.calendarThisMonth.addEventListener("click", () => {
+      const [year, month] = state.date.split("-").map(Number);
+      state.calendarYear = year;
+      state.calendarMonth = month;
+      loadCalendarMonth();
+    });
+  }
 
   if (els.btnListenReadings) {
     els.btnListenReadings.addEventListener("click", () => {
@@ -1416,9 +1664,7 @@ async function handleBookmarkClick(event) {
 async function loadPrayers() {
   if (!els.prayersList) return;
   try {
-    const res = await fetch("/api/v1/prayers");
-    if (!res.ok) return;
-    const data = await res.json();
+    const data = await cachedJson("/api/v1/prayers");
     els.prayersList.innerHTML = (data.prayers || [])
       .map(
         (p) => `
@@ -1452,9 +1698,7 @@ async function lookupScripture(reference) {
   els.scriptureResult.innerHTML = `<p class="muted-placeholder">Opening ${escapeHtml(ref)}...</p>`;
   try {
     const params = new URLSearchParams({ reference: ref, offline: String(state.offline) });
-    const res = await fetch(`/api/v1/bible/passage?${params}`);
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.detail || "Could not open that passage.");
+    const data = await cachedJson(`/api/v1/bible/passage?${params}`);
     const paragraphs = String(data.text || "")
       .split(/\n{2,}/)
       .map((p) => `<p style="margin:0 0 0.55rem;">${escapeHtml(p.trim())}</p>`)
@@ -1476,13 +1720,14 @@ async function lookupScripture(reference) {
 }
 
 async function loadDevotions() {
-  const [stationsRes, mercyRes] = await Promise.all([
-    fetch("/api/v1/devotions/stations"),
-    fetch("/api/v1/devotions/divine-mercy"),
+  const [stationsResult, mercyResult, hourResult] = await Promise.allSettled([
+    cachedJson("/api/v1/devotions/stations"),
+    cachedJson("/api/v1/devotions/divine-mercy"),
+    cachedJson("/api/v1/devotions/holy-hour"),
   ]);
 
-  if (stationsRes.ok && els.stationsList) {
-    const data = await stationsRes.json();
+  if (stationsResult.status === "fulfilled" && els.stationsList) {
+    const data = stationsResult.value;
     const stations = (data.stations || [])
       .map(
         (s) => `
@@ -1506,8 +1751,39 @@ async function loadDevotions() {
     `;
   }
 
-  if (mercyRes.ok && els.divineMercyList) {
-    const data = await mercyRes.json();
+  if (hourResult.status === "fulfilled" && els.holyHourList) {
+    const data = hourResult.value;
+    const meditations = (data.meditations || [])
+      .map(
+        (m) => `
+        <details class="reading-item">
+          <summary>
+            <span>${escapeHtml(m.title)}</span>
+            <span class="reading-citation">${escapeHtml(m.scripture)}</span>
+          </summary>
+          <div class="reading-text">${escapeHtml(m.reflection)}</div>
+        </details>
+      `
+      )
+      .join("");
+    els.holyHourList.innerHTML = `
+      <details class="reading-item">
+        <summary><span>Opening Hymn</span><span class="reading-citation">O Salutaris Hostia</span></summary>
+        <div class="reading-text" style="white-space:pre-line;">${escapeHtml(data.opening_hymn)}</div>
+      </details>
+      <p class="muted-placeholder" style="margin:0.6rem 0;">${escapeHtml(data.exposition_prayer)}</p>
+      ${meditations}
+      <p class="muted-placeholder" style="margin:0.6rem 0;">${escapeHtml(data.silence_guidance)}</p>
+      <details class="reading-item">
+        <summary><span>Closing Hymn</span><span class="reading-citation">Tantum Ergo</span></summary>
+        <div class="reading-text" style="white-space:pre-line;">${escapeHtml(data.closing_hymn)}</div>
+      </details>
+      <p class="muted-placeholder" style="margin-top:0.6rem;">${escapeHtml(data.benediction_prayer)}</p>
+    `;
+  }
+
+  if (mercyResult.status === "fulfilled" && els.divineMercyList) {
+    const data = mercyResult.value;
     const decades = (data.decades || [])
       .map(
         (d) => `
@@ -1530,6 +1806,158 @@ async function loadDevotions() {
       ${decades}
       <p class="muted-placeholder" style="white-space:pre-line; margin-top:0.6rem;">${escapeHtml(data.closing)}</p>
     `;
+  }
+}
+
+async function loadExamination() {
+  if (!els.examinationList) return;
+  try {
+    const data = await cachedJson("/api/v1/confession/examination");
+    if (els.examinationNote) els.examinationNote.textContent = data.pastoral_note || "";
+    if (els.examinationHowTo) els.examinationHowTo.textContent = data.how_to || "";
+    els.examinationList.innerHTML = (data.commandments || [])
+      .map(
+        (c) => `
+        <details class="reading-item">
+          <summary>
+            <span>${c.number}. ${escapeHtml(c.title)}</span>
+            <span class="reading-citation">${(c.questions || []).length} questions</span>
+          </summary>
+          <div class="reading-text">
+            ${(c.questions || [])
+              .map(
+                (q, idx) => `
+              <label class="examination-question">
+                <input type="checkbox" data-exam-q="${c.number}-${idx}" />
+                <span>${escapeHtml(q)}</span>
+              </label>`
+              )
+              .join("")}
+          </div>
+        </details>
+      `
+      )
+      .join("");
+    if (els.actOfContrition) els.actOfContrition.textContent = data.act_of_contrition || "";
+    if (els.confessionalGuide) {
+      els.confessionalGuide.innerHTML = (data.confessional_guide || [])
+        .map((step) => `<p style="margin:0 0 0.5rem;">${escapeHtml(step)}</p>`)
+        .join("");
+    }
+  } catch {
+    // Non-blocking
+  }
+}
+
+async function loadIntentions() {
+  if (!els.intentionsList) return;
+  try {
+    const res = await fetch("/api/v1/intentions");
+    if (!res.ok) return;
+    const data = await res.json();
+    const intentions = data.intentions || [];
+    if (els.intentionsCount) {
+      const open = intentions.filter((i) => i.status === "open").length;
+      els.intentionsCount.textContent = `${open} open`;
+    }
+    if (intentions.length === 0) {
+      els.intentionsList.innerHTML = `<p class="muted-placeholder">No intentions yet. Add one above and I will keep it before the Lord with you.</p>`;
+      return;
+    }
+    els.intentionsList.innerHTML = intentions
+      .map(
+        (i) => `
+        <div class="memory-entry-item intention-item ${i.status === "answered" ? "answered" : ""}">
+          <span>${i.status === "answered" ? "&#10003; " : ""}${escapeHtml(i.text)}</span>
+          <span class="memory-entry-meta">${escapeHtml((i.created_at || "").slice(0, 10))}</span>
+          <button type="button" class="btn-ghost btn-toggle-intention" data-intention-id="${i.id}" data-intention-status="${i.status}">
+            ${i.status === "answered" ? "Reopen" : "Answered"}
+          </button>
+          <button type="button" class="btn-ghost btn-delete-intention" data-intention-id="${i.id}">Forget</button>
+        </div>
+      `
+      )
+      .join("");
+  } catch {
+    // Non-blocking
+  }
+}
+
+async function loadNovenaTemplates() {
+  if (!els.novenaTemplate) return;
+  try {
+    const data = await cachedJson("/api/v1/novenas/templates");
+    state.novenaTemplates = data.templates || [];
+    els.novenaTemplate.innerHTML = state.novenaTemplates
+      .map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.title)}</option>`)
+      .join("");
+    updateNovenaTemplateDescription();
+  } catch {
+    // Non-blocking
+  }
+}
+
+function updateNovenaTemplateDescription() {
+  if (!els.novenaTemplate || !els.novenaTemplateDescription) return;
+  const chosen = state.novenaTemplates.find((t) => t.id === els.novenaTemplate.value);
+  els.novenaTemplateDescription.textContent = chosen ? chosen.description : "";
+}
+
+async function loadNovenas() {
+  if (!els.novenasList) return;
+  try {
+    const data = await cachedJson("/api/v1/novenas");
+    const novenas = data.novenas || [];
+    if (els.novenasCount) {
+      const active = novenas.filter((n) => n.status === "active").length;
+      els.novenasCount.textContent = `${active} active`;
+    }
+    if (novenas.length === 0) {
+      els.novenasList.innerHTML = `<p class="muted-placeholder">No novenas yet. Choose one above to begin nine days of prayer.</p>`;
+      return;
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    els.novenasList.innerHTML = novenas
+      .map((n) => {
+        const prayedToday = n.last_prayed_on === today;
+        const focus =
+          n.status === "active" ? (n.daily_intentions || [])[n.days_completed] || "" : "";
+        const progress = Math.min(100, Math.round((n.days_completed / 9) * 100));
+        return `
+        <div class="novena-item ${n.status === "completed" ? "completed" : ""}">
+          <div class="novena-header">
+            <strong>${escapeHtml(n.title)}</strong>
+            <span class="memory-entry-meta">
+              Day ${n.days_completed} of 9${n.status === "completed" ? " &bull; complete" : ""}
+            </span>
+          </div>
+          ${n.intention ? `<div class="novena-intention">For: ${escapeHtml(n.intention)}</div>` : ""}
+          <div class="novena-progress" aria-label="Novena progress"><span style="width:${progress}%"></span></div>
+          ${focus ? `<div class="novena-focus">Today's focus: ${escapeHtml(focus)}</div>` : ""}
+          ${
+            n.prayer
+              ? `<details class="reading-item" style="margin-top:0.5rem;">
+                   <summary><span>Prayer</span></summary>
+                   <div class="reading-text">${escapeHtml(n.prayer)}</div>
+                 </details>`
+              : ""
+          }
+          <div class="action-row" style="margin-top:0.5rem;">
+            ${
+              n.status === "active"
+                ? `<button type="button" class="btn-primary btn-pray-novena" data-novena-id="${n.id}" ${prayedToday ? "disabled" : ""}>
+                     ${prayedToday ? "Prayed Today ✓" : "Pray Today"}
+                   </button>`
+                : ""
+            }
+            <button type="button" class="btn-ghost btn-delete-novena" data-novena-id="${n.id}">Remove</button>
+          </div>
+        </div>
+      `;
+      })
+      .join("");
+  } catch {
+    // Non-blocking
   }
 }
 
@@ -1580,6 +2008,10 @@ async function init() {
   await loadBookmarks();
   await loadPrayers();
   await loadDevotions();
+  await loadExamination();
+  await loadIntentions();
+  await loadNovenaTemplates();
+  await loadNovenas();
 }
 
 init();

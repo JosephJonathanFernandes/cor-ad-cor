@@ -4,6 +4,35 @@ All notable changes to Cor ad Cor are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] - 2026-12-12
+
+### Added
+
+- **Days of obligation, fasting, and abstinence** (US norms) computed from the
+  Easter computus and exposed in the calendar API plus Holy Day / Fast / Abstain
+  badges in the UI, with a diocese disclaimer.
+- **Month navigation** for the Saints & Feasts calendar (previous, next, this month).
+- **Real offline caching**: successful GET API responses are stored in IndexedDB and
+  served when the network is unavailable, with an "Offline • cached" badge. Covers
+  readings, rosary, calendar, prayers, devotions, the Examination, and Scripture lookups.
+- **Nine-day Novena Tracker**: four curated templates (Divine Mercy, Holy Spirit,
+  Our Lady Undoer of Knots, Saint Michael), once-per-day progress, completion state,
+  and `GET/POST/DELETE /api/v1/novenas` endpoints with a Devotions-tab card.
+
+## [0.7.0] - 2026-12-12
+
+### Added
+
+- **Eucharistic Holy Hour** (`GET /api/v1/devotions/holy-hour`): opening and closing
+  hymns (O Salutaris Hostia, Tantum Ergo), an exposition prayer, four guided meditations,
+  silence guidance, and a benediction prayer, rendered in the Devotions tab.
+- **Examination of Conscience** (`GET /api/v1/confession/examination`): Ten Commandments
+  questions with a non-scrupulous pastoral note, the Act of Contrition, and a
+  step-by-step guide for what to say in the confessional.
+- **Prayer Intentions**: a new local `prayer_intentions` table with
+  `GET/POST/PATCH/DELETE /api/v1/intentions`, a Devotions-tab card, Telegram commands
+  (`/intend`, `/intentions`), and open intentions appended to the morning digest.
+
 ## [0.6.0] - 2026-12-10
 
 ### Added

@@ -46,6 +46,8 @@
           Checking engine...
         </div>
 
+        <span class="offline-badge" id="offline-badge" hidden>Offline &bull; cached</span>
+
         <button type="button" class="btn-ghost" id="btn-hour-prayer" title="Open the Gospel Canticle &amp; Angelus for this hour">
           Hour Prayer
         </button>
@@ -242,6 +244,68 @@
           </div>
         </div>
 
+        <div class="panel-card" id="source-holy-hour" style="margin-top:1.1rem;">
+          <div class="panel-header">
+            <div>
+              <span class="panel-eyebrow">Before the Blessed Sacrament</span>
+              <h2 class="panel-title">Eucharistic Holy Hour</h2>
+            </div>
+          </div>
+          <div id="holy-hour-list" class="readings-list">
+            <p class="muted-placeholder">Loading the Holy Hour...</p>
+          </div>
+        </div>
+
+        <div class="panel-card" id="source-intentions" style="margin-top:1.1rem;">
+          <div class="panel-header">
+            <div>
+              <span class="panel-eyebrow">Carry One Another</span>
+              <h2 class="panel-title">Prayer Intentions</h2>
+            </div>
+            <span class="panel-hint" id="intentions-count"></span>
+          </div>
+          <form id="intention-form" class="ccc-search-bar">
+            <input
+              type="text"
+              id="intention-input"
+              maxlength="500"
+              placeholder="For whom or for what will you pray? (stays on this device)"
+              aria-label="Prayer intention"
+            />
+            <button type="submit" class="btn-secondary">Add</button>
+          </form>
+          <div id="intentions-list" class="readings-list">
+            <p class="muted-placeholder">No intentions yet.</p>
+          </div>
+        </div>
+
+        <div class="panel-card" id="source-novenas" style="margin-top:1.1rem;">
+          <div class="panel-header">
+            <div>
+              <span class="panel-eyebrow">Persevere in Prayer</span>
+              <h2 class="panel-title">Nine-Day Novena Tracker</h2>
+            </div>
+            <span class="panel-hint" id="novenas-count"></span>
+          </div>
+          <form id="novena-form" class="examen-form">
+            <label class="examen-field">
+              <span class="examen-label">Choose a novena</span>
+              <select id="novena-template"></select>
+            </label>
+            <label class="examen-field">
+              <span class="examen-label">What are you carrying into these nine days? (optional)</span>
+              <input type="text" id="novena-intention" maxlength="1000" placeholder="e.g., For my father's health" />
+            </label>
+            <div class="action-row">
+              <button type="submit" class="btn-primary">Begin Novena</button>
+              <span class="panel-hint" id="novena-template-description"></span>
+            </div>
+          </form>
+          <div id="novenas-list" class="readings-list">
+            <p class="muted-placeholder">No novenas yet.</p>
+          </div>
+        </div>
+
         <div class="panel-card" id="source-prayers" style="margin-top:1.1rem;">
           <div class="panel-header">
             <div>
@@ -260,13 +324,18 @@
           <div class="panel-header">
             <div>
               <span class="panel-eyebrow">Liturgical Year</span>
-              <h2 class="panel-title" id="calendar-month-title">Month Feasts &amp; Sundays</h2>
+              <h2 class="panel-title" id="calendar-month-title">Saints &amp; Feasts</h2>
             </div>
-            <span class="panel-hint">Click any day to open</span>
+            <div class="action-row calendar-nav">
+              <button type="button" class="btn-ghost" id="calendar-prev" aria-label="Previous month">&lsaquo;</button>
+              <button type="button" class="btn-ghost" id="calendar-this-month">This Month</button>
+              <button type="button" class="btn-ghost" id="calendar-next" aria-label="Next month">&rsaquo;</button>
+            </div>
           </div>
           <div id="calendar-list" class="calendar-list">
             <p class="muted-placeholder">Loading liturgical month...</p>
           </div>
+          <p class="calendar-region-note" id="calendar-region-note"></p>
         </div>
       </div>
     </section>
@@ -564,6 +633,29 @@
               <span class="muted-placeholder">No recurring themes recorded yet.</span>
             </div>
             <div id="memory-entries-list" class="memory-entries-list"></div>
+          </div>
+
+          <div class="panel-card" id="source-examination" style="margin-bottom:1.2rem;">
+            <div class="panel-header">
+              <div>
+                <span class="panel-eyebrow">Before Confession</span>
+                <h2 class="panel-title">Examination of Conscience</h2>
+              </div>
+              <span class="panel-hint">Ten Commandments</span>
+            </div>
+            <p id="examination-note" class="muted-placeholder" style="margin-top:0;"></p>
+            <p id="examination-how-to" style="font-size:0.88rem;"></p>
+            <div id="examination-list" class="readings-list">
+              <p class="muted-placeholder">Loading examination...</p>
+            </div>
+            <details class="reading-item" style="margin-top:0.8rem;">
+              <summary><span>Act of Contrition</span></summary>
+              <div class="reading-text" id="act-of-contrition"></div>
+            </details>
+            <details class="reading-item">
+              <summary><span>In the Confessional: step by step</span></summary>
+              <div class="reading-text" id="confessional-guide"></div>
+            </details>
           </div>
 
           <form id="confession-form" class="checkin-form">

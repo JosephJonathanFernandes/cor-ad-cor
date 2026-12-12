@@ -60,6 +60,14 @@ flowchart LR
   - **Bible Passage Lookup** (`GET /api/v1/bible/passage`) across the **73-book Catholic canon** (`GET /api/v1/bible/books`), cached locally for offline prayer.
   - **Stations of the Cross** and the **Divine Mercy Chaplet** (`GET /api/v1/devotions/stations`, `GET /api/v1/devotions/divine-mercy`) with original meditations and traditional prayers.
   - Individual journal entry deletion, bookmark export/import, and per-route `X-RateLimit-*` headers.
+- **0.7.0 — Adoration, Confession & Intentions:**
+  - **Eucharistic Holy Hour** (`GET /api/v1/devotions/holy-hour`) with adoration hymns and four guided meditations.
+  - **Ten Commandments Examination of Conscience** (`GET /api/v1/confession/examination`) with a non-scrupulous pastoral note, Act of Contrition, and a step-by-step confessional guide.
+  - **Prayer Intentions** (`/api/v1/intentions`) kept locally, available in the Telegram bot (`/intend`, `/intentions`) and the morning digest.
+- **0.8.0 — Calendar, Offline & Novenas:**
+  - **Days of obligation, fasting & abstinence** (US norms) with calendar badges, plus **month navigation** through the Saints & Feasts browser.
+  - **True offline mode:** GET API responses are cached in IndexedDB and served when the network drops, with an offline indicator.
+  - **Nine-day Novena Tracker** with four curated templates, once-per-day progress, and completion state (`/api/v1/novenas`).
 
 ## Quickstart
 
