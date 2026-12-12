@@ -40,6 +40,12 @@ const els = {
   rosarySetTitle: document.getElementById("rosary-set-title"),
   rosaryList: document.getElementById("rosary-list"),
   prayersList: document.getElementById("prayers-list"),
+  scriptureForm: document.getElementById("scripture-form"),
+  scriptureInput: document.getElementById("scripture-input"),
+  scriptureResult: document.getElementById("scripture-result"),
+  stationsList: document.getElementById("stations-list"),
+  divineMercyList: document.getElementById("divine-mercy-list"),
+  bookmarksImportInput: document.getElementById("bookmarks-import-input"),
   cccSearchForm: document.getElementById("ccc-search-form"),
   cccSearchInput: document.getElementById("ccc-search-input"),
   tabDaily: document.getElementById("tab-daily"),
@@ -760,6 +766,9 @@ async function loadSeasonMemory() {
             <div class="memory-entry-item">
               <span>${escapeHtml(summary.slice(0, 120))}</span>
               <span class="memory-entry-meta">${escapeHtml(e.liturgical_date)} &bull; ${escapeHtml(e.entry_type)}</span>
+              <button type="button" class="btn-ghost btn-forget-memory" data-entry-id="${e.id}" title="Delete this saved reflection">
+                Forget
+              </button>
             </div>
           `;
         })
@@ -1038,10 +1047,35 @@ function bindEvents() {
 
   document.querySelectorAll(".chip-btn").forEach((chip) => {
     chip.addEventListener("click", () => {
-      els.checkinInput.value = chip.dataset.prompt || "";
+      // Only check-in prompt chips should touch the check-in textarea.
+      if (!chip.dataset.prompt) return;
+      els.checkinInput.value = chip.dataset.prompt;
       els.checkinInput.focus();
     });
   });
+
+  if (els.scriptureForm) {
+    els.scriptureForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      lookupScripture(els.scriptureInput.value);
+    });
+  }
+  document.querySelectorAll(".scripture-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const reference = chip.dataset.reference || "";
+      if (els.scriptureInput) els.scriptureInput.value = reference;
+      lookupScripture(reference);
+    });
+  });
+
+  if (els.memoryEntriesList) {
+    els.memoryEntriesList.addEventListener("click", async (e) => {
+      const forgetBtn = e.target.closest(".btn-forget-memory");
+      if (!forgetBtn) return;
+      await fetch(`/api/v1/memory/${forgetBtn.dataset.entryId}`, { method: "DELETE" });
+      await loadSeasonMemory();
+    });
+  }
 
   els.cccSearchForm.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -1158,6 +1192,28 @@ function bindEvents() {
         alert("Invalid journal backup JSON file.");
       } finally {
         els.journalImportInput.value = "";
+      }
+    });
+  }
+
+  if (els.bookmarksImportInput) {
+    els.bookmarksImportInput.addEventListener("change", async () => {
+      const file = els.bookmarksImportInput.files?.[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        const res = await fetch("/api/v1/bookmarks/import", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(parsed),
+        });
+        if (res.ok) {
+          await loadBookmarks();
+        }
+      } catch {
+        alert("Invalid bookmarks backup JSON file.");
+      } finally {
+        els.bookmarksImportInput.value = "";
       }
     });
   }
@@ -1386,6 +1442,97 @@ async function loadPrayers() {
   }
 }
 
+async function lookupScripture(reference) {
+  if (!els.scriptureResult) return;
+  const ref = (reference || "").trim();
+  if (ref.length < 3) {
+    if (els.scriptureInput) els.scriptureInput.focus();
+    return;
+  }
+  els.scriptureResult.innerHTML = `<p class="muted-placeholder">Opening ${escapeHtml(ref)}...</p>`;
+  try {
+    const params = new URLSearchParams({ reference: ref, offline: String(state.offline) });
+    const res = await fetch(`/api/v1/bible/passage?${params}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Could not open that passage.");
+    const paragraphs = String(data.text || "")
+      .split(/\n{2,}/)
+      .map((p) => `<p style="margin:0 0 0.55rem;">${escapeHtml(p.trim())}</p>`)
+      .join("");
+    els.scriptureResult.innerHTML = `
+      <div class="ccc-item">
+        <div class="ccc-item-header">
+          <span class="ccc-badge">${escapeHtml(data.reference)}</span>
+          <span class="ccc-section-title">
+            ${escapeHtml(data.translation)}${data.source === "cache" ? " &bull; cached for offline" : ""}
+          </span>
+        </div>
+        <div class="reading-text" style="font-family:var(--font-serif);">${paragraphs}</div>
+      </div>
+    `;
+  } catch (err) {
+    els.scriptureResult.innerHTML = `<div class="empty-sanctuary-state"><p>${escapeHtml(err.message)}</p></div>`;
+  }
+}
+
+async function loadDevotions() {
+  const [stationsRes, mercyRes] = await Promise.all([
+    fetch("/api/v1/devotions/stations"),
+    fetch("/api/v1/devotions/divine-mercy"),
+  ]);
+
+  if (stationsRes.ok && els.stationsList) {
+    const data = await stationsRes.json();
+    const stations = (data.stations || [])
+      .map(
+        (s) => `
+        <details class="reading-item">
+          <summary>
+            <span>${s.number}. ${escapeHtml(s.title)}</span>
+            <span class="reading-citation">${escapeHtml(s.scripture)}</span>
+          </summary>
+          <div class="reading-text">
+            <p style="margin:0 0 0.5rem;">${escapeHtml(s.meditation)}</p>
+            <p style="margin:0; font-style:italic; color:var(--text-muted);">${escapeHtml(s.prayer)}</p>
+          </div>
+        </details>
+      `
+      )
+      .join("");
+    els.stationsList.innerHTML = `
+      <p class="muted-placeholder" style="margin-bottom:0.6rem;">${escapeHtml(data.opening)}</p>
+      ${stations}
+      <p class="muted-placeholder" style="margin-top:0.6rem;">${escapeHtml(data.closing)}</p>
+    `;
+  }
+
+  if (mercyRes.ok && els.divineMercyList) {
+    const data = await mercyRes.json();
+    const decades = (data.decades || [])
+      .map(
+        (d) => `
+        <details class="reading-item">
+          <summary>
+            <span>Decade ${d.number}: ${escapeHtml(d.mystery)}</span>
+            <span class="reading-citation">10 beads</span>
+          </summary>
+          <div class="reading-text">
+            <p style="margin:0 0 0.5rem;">${escapeHtml(d.meditation)}</p>
+            <p style="margin:0 0 0.4rem;"><strong>On the large bead:</strong> ${escapeHtml(data.decade_invocation)}</p>
+            <p style="margin:0; font-style:italic;">10&times; ${escapeHtml(data.short_invocation)}</p>
+          </div>
+        </details>
+      `
+      )
+      .join("");
+    els.divineMercyList.innerHTML = `
+      <p class="muted-placeholder" style="white-space:pre-line; margin-bottom:0.6rem;">${escapeHtml(data.opening)}</p>
+      ${decades}
+      <p class="muted-placeholder" style="white-space:pre-line; margin-top:0.6rem;">${escapeHtml(data.closing)}</p>
+    `;
+  }
+}
+
 function renderRosaryBeads() {
   if (!els.beadRow) return;
   els.beadDecadeLabel.textContent = `Decade ${state.rosaryDecade} of 5`;
@@ -1432,6 +1579,7 @@ async function init() {
   await loadSeasonMemory();
   await loadBookmarks();
   await loadPrayers();
+  await loadDevotions();
 }
 
 init();

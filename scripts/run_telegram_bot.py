@@ -55,7 +55,7 @@ async def run_polling(*, offline: bool = False) -> None:
                     logger.info("Replied to chat_id=%s (audio=%s)", action.chat_id, bool(action.audio_path))
         except asyncio.CancelledError:
             break
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.error("Polling error: %s", exc)
             await asyncio.sleep(3)
 

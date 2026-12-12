@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 
-
 ANGELUS_TEXT = (
     "℣. The Angel of the Lord declared unto Mary.\n"
     "℟. And she conceived of the Holy Spirit.\n"

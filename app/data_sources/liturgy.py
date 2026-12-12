@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import logging
+import os
 import re
 from pathlib import Path
 from typing import Any
@@ -68,7 +69,7 @@ def parse_usccb_html(html: str) -> tuple[str, list[Reading]]:
 
     readings: list[Reading] = []
     # USCCB wraps each reading in .b-verse or .innerblock sections
-    blocks = soup.select("div.b-verse, div.content-body")
+    blocks: list[Any] = list(soup.select("div.b-verse, div.content-body"))
     if not blocks:
         blocks = [soup]
 
@@ -193,16 +194,18 @@ def load_cached_day(cache_dir: Path, target_date: dt.date) -> LiturgicalDay | No
         return None
     try:
         return LiturgicalDay.model_validate_json(path.read_text(encoding="utf-8"))
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.warning("Failed reading liturgical cache %s: %s", path, exc)
         return None
 
 
 def save_cached_day(cache_dir: Path, day: LiturgicalDay) -> None:
-    """Persist a LiturgicalDay JSON snapshot to disk."""
+    """Persist a LiturgicalDay JSON snapshot atomically so a crash cannot leave a partial file."""
     cache_dir.mkdir(parents=True, exist_ok=True)
     path = cache_dir / f"{day.date}.json"
-    path.write_text(day.model_dump_json(indent=2), encoding="utf-8")
+    tmp_path = path.with_suffix(".json.tmp")
+    tmp_path.write_text(day.model_dump_json(indent=2), encoding="utf-8")
+    os.replace(tmp_path, path)
 
 
 _LITURGICAL_PREFIX_RE = re.compile(
@@ -478,7 +481,7 @@ def get_liturgical_day(
 
     try:
         season, celebration_title, saint = fetch_calapi_day(resolved_date)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.warning("CalAPI fetch failed for %s: %s", resolved_date, exc)
 
     if saint is not None and saint.title:
@@ -486,13 +489,13 @@ def get_liturgical_day(
             bio = fetch_saint_biography(saint.title)
             if bio:
                 saint.summary = bio
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.debug("Saint biography enrichment skipped for %s: %s", saint.title, exc)
 
     # Primary live source: Official Vatican News Word of the Day (open, reliable, includes Papal commentary)
     try:
         readings, papal_reflection = fetch_vatican_news_readings(resolved_date)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.warning("Vatican News fetch failed for %s: %s", resolved_date, exc)
 
     # Enrich with Psalm / Second Reading full Scripture text (hydrated via bible-api.com)
@@ -504,7 +507,7 @@ def get_liturgical_day(
                 psalm_text = ""
                 try:
                     psalm_text = fetch_scripture_text(cites["psalm"])
-                except Exception:  # noqa: BLE001
+                except Exception:
                     psalm_text = ""
                 readings.insert(
                     1,
@@ -518,7 +521,7 @@ def get_liturgical_day(
                 second_text = ""
                 try:
                     second_text = fetch_scripture_text(cites["secondReading"])
-                except Exception:  # noqa: BLE001
+                except Exception:
                     second_text = ""
                 insert_idx = max(len(readings) - 1, 1)
                 readings.insert(
@@ -529,7 +532,7 @@ def get_liturgical_day(
                         text=second_text or f"Lectionary citation for today's Second Reading: {cites['secondReading']}.",
                     ),
                 )
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.debug("Lectionary citation enrichment skipped for %s: %s", resolved_date, exc)
 
     # Secondary fallback: USCCB HTML
@@ -538,7 +541,7 @@ def get_liturgical_day(
             usccb_title, readings = fetch_usccb_readings(resolved_date)
             if usccb_title and not celebration_title:
                 celebration_title = usccb_title
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.warning("USCCB fetch failed for %s: %s", resolved_date, exc)
 
     if not readings:
@@ -546,7 +549,7 @@ def get_liturgical_day(
             uni_title, readings = fetch_universalis_readings(resolved_date)
             if uni_title and not celebration_title:
                 celebration_title = uni_title
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.warning("Universalis fallback fetch failed for %s: %s", resolved_date, exc)
 
     if not readings:

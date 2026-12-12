@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Awaitable, Callable
 
 SynthesizerFn = Callable[[str, str, str, Path], Awaitable[Path]]
 
@@ -86,7 +86,7 @@ class VoiceNoteSynthesizer:
             raise ValueError("Cannot synthesize audio from empty reflection text.")
 
         chosen_voice = (voice or self.voice).strip() or self.voice
-        cache_key = hashlib.sha256(f"{chosen_voice}|{self.rate}|{spoken}".encode("utf-8")).hexdigest()[:20]
+        cache_key = hashlib.sha256(f"{chosen_voice}|{self.rate}|{spoken}".encode()).hexdigest()[:20]
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         out_path = self.cache_dir / f"voice_{cache_key}.mp3"
 

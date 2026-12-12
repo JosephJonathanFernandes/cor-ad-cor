@@ -12,7 +12,7 @@ def test_build_save_reload_and_search_ccc_seed(tmp_path: Path) -> None:
     index_dir = tmp_path / "ccc_faiss"
     embeddings = LocalDeterministicEmbeddings()
 
-    built = CatechismIndex.load_or_build(
+    CatechismIndex.load_or_build(
         index_dir=index_dir,
         source_path=seed_path,
         embeddings=embeddings,

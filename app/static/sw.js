@@ -1,4 +1,4 @@
-const CACHE_NAME = "cor-ad-cor-static-v1";
+const CACHE_NAME = "cor-ad-cor-static-v2";
 const STATIC_ASSETS = [
   "/",
   "/static/styles.css",
@@ -35,6 +35,12 @@ self.addEventListener("fetch", (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(event.request))
+      .catch(async () => {
+        const cached = await caches.match(event.request);
+        if (cached) return cached;
+        // Offline deep-link: fall back to the app shell for same-origin navigations.
+        if (event.request.mode === "navigate") return caches.match("/");
+        return Response.error();
+      })
   );
 });

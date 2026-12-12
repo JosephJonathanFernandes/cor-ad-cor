@@ -4,12 +4,26 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Cor ad Cor — Catholic Daily Liturgical & Spiritual Companion</title>
+  <meta
+    name="description"
+    content="A grounded Catholic daily companion: today's Mass readings, Saint of the Day, the Catechism, Ignatian Examen, Lectio Divina, Rosary, and Confession prep."
+  />
   <meta name="theme-color" content="#7c3f1d" />
+  <meta property="og:title" content="Cor ad Cor — Catholic Daily Companion" />
+  <meta
+    property="og:description"
+    content="Heart speaks to heart: daily readings, Catechism-grounded reflections, Examen, Lectio Divina, and Confession prep."
+  />
+  <meta property="og:type" content="website" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Cor ad Cor" />
   <link rel="manifest" href="/static/manifest.json" />
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/static/icon.svg" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="sanctuary-header">
     <div class="header-inner">
       <div class="brand-block">
@@ -68,7 +82,7 @@
     </div>
   </header>
 
-  <main class="sanctuary-grid">
+  <main class="sanctuary-grid" id="main-content">
     <!-- LEFT COLUMN: Sacred Sources (Tabbed Sanctuary Sources) -->
     <section class="sources-column" aria-label="Liturgical and Catechism Sources">
       <div class="source-tabs" role="tablist" aria-label="Source Categories">
@@ -79,7 +93,7 @@
           Catechism
         </button>
         <button type="button" role="tab" class="source-tab" data-source-tab="devotions" aria-selected="false">
-          Rosary &amp; Prayers
+          Devotions
         </button>
         <button type="button" role="tab" class="source-tab" data-source-tab="calendar" aria-selected="false">
           Calendar
@@ -99,6 +113,34 @@
           </div>
           <div id="readings-list" class="readings-list">
             <p class="muted-placeholder">Loading readings...</p>
+          </div>
+        </div>
+
+        <div class="panel-card" id="source-scripture" style="margin-top:1.1rem;">
+          <div class="panel-header">
+            <div>
+              <span class="panel-eyebrow">Sacred Scripture &bull; 73-Book Catholic Canon</span>
+              <h2 class="panel-title">Bible Passage Lookup</h2>
+            </div>
+          </div>
+          <form id="scripture-form" class="ccc-search-bar">
+            <input
+              type="search"
+              id="scripture-input"
+              placeholder="e.g., John 3:16, Psalm 23, Romans 8:28-39"
+              aria-label="Scripture reference"
+            />
+            <button type="submit" class="btn-secondary">Look Up</button>
+          </form>
+          <div class="starter-chips" style="margin:0 0 0.85rem;" aria-label="Suggested Scripture passages">
+            <button type="button" class="chip-btn scripture-chip" data-reference="John 3:16">John 3:16</button>
+            <button type="button" class="chip-btn scripture-chip" data-reference="Psalm 23">Psalm 23</button>
+            <button type="button" class="chip-btn scripture-chip" data-reference="Matthew 11:28-30">Matthew 11:28-30</button>
+          </div>
+          <div id="scripture-result" class="readings-list">
+            <p class="muted-placeholder">
+              Enter a reference to read a passage. Each lookup is cached locally, so you can pray it offline later.
+            </p>
           </div>
         </div>
 
@@ -172,6 +214,31 @@
               <button type="button" class="btn-primary" id="btn-next-bead">Next Bead</button>
               <button type="button" class="btn-ghost" id="btn-reset-beads">Reset Rosary</button>
             </div>
+          </div>
+        </div>
+
+        <div class="panel-card" id="source-stations" style="margin-top:1.1rem;">
+          <div class="panel-header">
+            <div>
+              <span class="panel-eyebrow">Walk With Christ</span>
+              <h2 class="panel-title">Stations of the Cross</h2>
+            </div>
+            <span class="panel-hint">14 stations</span>
+          </div>
+          <div id="stations-list" class="readings-list">
+            <p class="muted-placeholder">Loading the Way of the Cross...</p>
+          </div>
+        </div>
+
+        <div class="panel-card" id="source-divine-mercy" style="margin-top:1.1rem;">
+          <div class="panel-header">
+            <div>
+              <span class="panel-eyebrow">Trust in His Mercy</span>
+              <h2 class="panel-title">Divine Mercy Chaplet</h2>
+            </div>
+          </div>
+          <div id="divine-mercy-list" class="readings-list">
+            <p class="muted-placeholder">Loading the Chaplet...</p>
           </div>
         </div>
 
@@ -538,6 +605,15 @@
               <div>
                 <span class="panel-eyebrow">Spiritual Treasury</span>
                 <h3 class="memory-title" id="bookmarks-title">Saved Reflections (0)</h3>
+              </div>
+              <div class="action-row">
+                <a href="/api/v1/bookmarks/export" class="btn-ghost" download="cor_ad_cor_bookmarks.json" style="text-decoration:none;">
+                  Export Bookmarks
+                </a>
+                <label class="btn-ghost" style="cursor:pointer;">
+                  Import Bookmarks
+                  <input type="file" id="bookmarks-import-input" accept="application/json" hidden />
+                </label>
               </div>
             </div>
             <div id="bookmarks-list" class="readings-list">

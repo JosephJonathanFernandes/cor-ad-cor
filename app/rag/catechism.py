@@ -13,8 +13,10 @@ import faiss
 import numpy as np
 from langchain_core.embeddings import Embeddings
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
+from pydantic import SecretStr
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
+_INDEX_META_FILENAME = "index_meta.json"
 
 
 class LocalDeterministicEmbeddings(Embeddings):
@@ -84,7 +86,7 @@ def build_embeddings(
         if not gemini_api_key.strip():
             raise ValueError("GEMINI_API_KEY is required when EMBEDDING_PROVIDER=gemini.")
         return GoogleGenerativeAIEmbeddings(
-            google_api_key=gemini_api_key,
+            api_key=SecretStr(gemini_api_key),
             model=gemini_embedding_model,
         )
     return LocalDeterministicEmbeddings()
@@ -116,6 +118,38 @@ def _l2_normalize(matrix: np.ndarray) -> np.ndarray:
     norms = np.linalg.norm(matrix, axis=1, keepdims=True)
     norms = np.where(norms == 0.0, 1.0, norms)
     return (matrix / norms).astype(np.float32)
+
+
+def _embedding_signature(embeddings: Embeddings) -> dict[str, object]:
+    """Describe the embedding backend so a stale index is never loaded with mismatched vectors."""
+    signature: dict[str, object] = {"class": type(embeddings).__name__}
+    dimension = getattr(embeddings, "dimension", None)
+    if isinstance(dimension, int):
+        signature["dimension"] = dimension
+    model = getattr(embeddings, "model", None)
+    if isinstance(model, str) and model:
+        signature["model"] = model
+    return signature
+
+
+def _index_is_compatible(
+    index: faiss.Index,
+    stored_meta: dict[str, object],
+    embeddings: Embeddings,
+) -> bool:
+    """Return False when a persisted index was built with a different embedding backend."""
+    current = _embedding_signature(embeddings)
+    stored = stored_meta.get("embeddings")
+    stored = stored if isinstance(stored, dict) else {}
+
+    stored_class = stored.get("class")
+    if stored_class and stored_class != current.get("class"):
+        return False
+    stored_model = stored.get("model")
+    if stored_model and current.get("model") and stored_model != current["model"]:
+        return False
+    dimension = current.get("dimension")
+    return not (isinstance(dimension, int) and dimension != index.d)
 
 
 def _extract_direct_paragraph_numbers(query: str) -> list[int]:
@@ -178,6 +212,17 @@ class CatechismIndex:
             json.dumps(meta_payload, ensure_ascii=False),
             encoding="utf-8",
         )
+        (index_dir / _INDEX_META_FILENAME).write_text(
+            json.dumps(
+                {
+                    "embeddings": _embedding_signature(self.embeddings),
+                    "dimension": self.index.d,
+                    "paragraphs": len(self.hits),
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
 
     @classmethod
     def load_or_build(
@@ -192,17 +237,27 @@ class CatechismIndex:
         meta_file = index_dir / "metadata.json"
         if faiss_file.exists() and meta_file.exists():
             index = faiss.read_index(str(faiss_file))
-            raw_meta = json.loads(meta_file.read_text(encoding="utf-8"))
-            hits = [
-                CatechismHit(
-                    paragraph=int(item["paragraph"]),
-                    section=str(item.get("section", "")),
-                    text=str(item["text"]),
-                    source_type=str(item.get("source_type", "official_text")),
-                )
-                for item in raw_meta
-            ]
-            return cls(index=index, hits=hits, embeddings=embeddings)
+            index_meta_file = index_dir / _INDEX_META_FILENAME
+            stored_meta: dict[str, object] = {}
+            if index_meta_file.exists():
+                try:
+                    loaded = json.loads(index_meta_file.read_text(encoding="utf-8"))
+                    stored_meta = loaded if isinstance(loaded, dict) else {}
+                except (OSError, json.JSONDecodeError):
+                    stored_meta = {}
+
+            if _index_is_compatible(index, stored_meta, embeddings):
+                raw_meta = json.loads(meta_file.read_text(encoding="utf-8"))
+                hits = [
+                    CatechismHit(
+                        paragraph=int(item["paragraph"]),
+                        section=str(item.get("section", "")),
+                        text=str(item["text"]),
+                        source_type=str(item.get("source_type", "official_text")),
+                    )
+                    for item in raw_meta
+                ]
+                return cls(index=index, hits=hits, embeddings=embeddings)
 
         instance = cls.build_from_json(source_path, embeddings)
         instance.save(index_dir)
@@ -229,6 +284,12 @@ class CatechismIndex:
         # 2. Vector FAISS candidate pool + lexical overlap Reciprocal Rank Fusion (RRF)
         pool_size = min(max(k * 4, 12), len(self.hits))
         q_vec = np.asarray([self.embeddings.embed_query(cleaned)], dtype=np.float32)
+        if q_vec.shape[1] != self.index.d:
+            raise ValueError(
+                f"Embedding dimension mismatch: the query produced {q_vec.shape[1]} dimensions "
+                f"but the CCC index was built with {self.index.d}. "
+                "Rebuild the CCC index using the currently configured EMBEDDING_PROVIDER."
+            )
         q_norm = _l2_normalize(q_vec)
         _, indices = self.index.search(q_norm, pool_size)
 

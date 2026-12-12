@@ -694,6 +694,32 @@ button:disabled {
   font-size: 0.76rem;
 }
 
+.memory-entry-item > span:first-child {
+  flex: 1;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 1000;
+  padding: 0.6rem 1rem;
+  border-radius: 0 0 8px 0;
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-weight: 600;
+}
+
+.skip-link:focus {
+  left: 0;
+}
+
+.btn-forget-memory {
+  padding: 0.1rem 0.45rem;
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
 /* Lectio Divina Contemplation Timer */
 .stillness-timer-card {
   margin-top: 1.5rem;

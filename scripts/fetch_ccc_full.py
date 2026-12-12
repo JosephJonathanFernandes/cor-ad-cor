@@ -41,7 +41,7 @@ def _discover_github_json_urls(client: httpx.Client, repo: str) -> list[str]:
                 url = str(asset.get("browser_download_url", ""))
                 if name.endswith(".json") and ("ccc" in name or "catechism" in name) and url:
                     discovered.append(url)
-    except Exception:  # noqa: BLE001
+    except Exception:
         pass
 
     # 2. Check repository tree for any ccc/catechism .json file
@@ -61,7 +61,7 @@ def _discover_github_json_urls(client: httpx.Client, repo: str) -> list[str]:
                         discovered.append(
                             f"https://raw.githubusercontent.com/{repo}/{branch}/{path}"
                         )
-    except Exception:  # noqa: BLE001
+    except Exception:
         pass
 
     return discovered
@@ -91,7 +91,7 @@ def fetch_raw_ccc_json(custom_url: str = "", timeout: float = 120.0) -> tuple[st
                 if len(records) >= 1000:
                     return url, payload
                 print(f"Skipping {url} (only {len(records)} paragraphs)")
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 last_error = exc
                 print(f"Skipping {url} ({type(exc).__name__}: {exc})")
 

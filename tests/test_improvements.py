@@ -108,15 +108,14 @@ def test_sse_daily_stream_endpoint(tmp_path: Path) -> None:
     service = CompanionService(settings=settings, router=router, ccc_index=ccc_index)
     app = create_app(service_override=service)
 
-    with TestClient(app) as client:
-        with client.stream(
-            "GET",
-            "/api/v1/daily/stream",
-            params={"offline": True, "demo": True, "date": "2026-11-21"},
-        ) as resp:
-            assert resp.status_code == 200
-            assert "text/event-stream" in resp.headers["content-type"]
-            body = "".join(resp.iter_text())
+    with TestClient(app) as client, client.stream(
+        "GET",
+        "/api/v1/daily/stream",
+        params={"offline": True, "demo": True, "date": "2026-11-21"},
+    ) as resp:
+        assert resp.status_code == 200
+        assert "text/event-stream" in resp.headers["content-type"]
+        body = "".join(resp.iter_text())
 
     assert "event: context" in body
     assert "event: chunk" in body

@@ -9,7 +9,6 @@ from typing import Literal
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
@@ -45,6 +44,7 @@ class Settings(BaseSettings):
     ccc_full_path: Path = BASE_DIR / "data" / "ccc" / "ccc_full.json"
     ccc_index_dir: Path = BASE_DIR / "data" / "index" / "ccc_faiss"
     readings_cache_dir: Path = BASE_DIR / "data" / "cache" / "readings"
+    scripture_cache_dir: Path = BASE_DIR / "data" / "cache" / "scripture"
     journal_db_path: Path = BASE_DIR / "data" / "journal" / "companion_memory.db"
     audio_cache_dir: Path = BASE_DIR / "data" / "cache" / "audio"
 

@@ -1,0 +1,46 @@
+name: Bug report
+description: Something is broken or behaves unexpectedly.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for helping. Please do **not** include personal reflections,
+        API keys, or other private data.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Also tell us what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. See ...
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where did it happen?
+      options:
+        - Web UI
+        - REST API
+        - Telegram bot
+        - CLI / scripts
+        - Docker / deployment
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      placeholder: e.g. 0.6.0 or bf5b938
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs (redact secrets)
+      render: shell

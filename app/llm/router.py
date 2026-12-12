@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable, Protocol
+from typing import Any, Protocol
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_groq import ChatGroq
+from pydantic import SecretStr
 
 logger = logging.getLogger(__name__)
 
@@ -17,7 +19,7 @@ logger = logging.getLogger(__name__)
 class ChatModelLike(Protocol):
     """Minimal protocol satisfied by LangChain chat models and test doubles."""
 
-    def invoke(self, messages: list[Any]) -> Any: ...
+    def invoke(self, input: Any, *args: Any, **kwargs: Any) -> Any: ...
 
 
 class AllProvidersExhaustedError(RuntimeError):
@@ -35,18 +37,24 @@ class LLMResult:
     attempts: int = 1
 
 
-def _extract_text(response: Any) -> str:
-    """Normalize LangChain AIMessage content (str or multipart list) into plain text."""
+def _extract_text(response: Any, *, strip: bool = True) -> str:
+    """Normalize LangChain AIMessage content (str or multipart list) into plain text.
+
+    Streaming chunks must keep their surrounding whitespace so that joining chunks
+    does not glue words together; only complete responses are stripped.
+    """
     content = getattr(response, "content", response)
     if isinstance(content, str):
-        return content.strip()
+        return content.strip() if strip else content
     if isinstance(content, list):
         parts = [
             item.get("text", "") if isinstance(item, dict) else str(item)
             for item in content
         ]
-        return "\n".join(p for p in parts if p).strip()
-    return str(content).strip()
+        joined = "\n".join(p for p in parts if p)
+        return joined.strip() if strip else joined
+    text = str(content)
+    return text.strip() if strip else text
 
 
 def _is_permanent_auth_error(exc: Exception) -> bool:
@@ -75,7 +83,7 @@ class GroqGeminiRouter:
         if self.groq_factory is not None:
             return self.groq_factory(api_key, self.groq_model, temperature)
         return ChatGroq(
-            api_key=api_key,
+            api_key=SecretStr(api_key),
             model=self.groq_model,
             temperature=temperature,
             max_retries=0,  # Router handles rotation directly instead of sleeping on one key.
@@ -85,7 +93,7 @@ class GroqGeminiRouter:
         if self.gemini_factory is not None:
             return self.gemini_factory(self.gemini_api_key, self.gemini_model, temperature)
         return ChatGoogleGenerativeAI(
-            google_api_key=self.gemini_api_key,
+            api_key=SecretStr(self.gemini_api_key),
             model=self.gemini_model,
             temperature=temperature,
         )
@@ -131,7 +139,7 @@ class GroqGeminiRouter:
                     key_slot=slot,
                     attempts=attempts,
                 )
-            except Exception as exc:  # noqa: BLE001 — intentionally rotate on any provider failure
+            except Exception as exc:
                 cooldown = (
                     max(self.cooldown_seconds * 10, 600)
                     if _is_permanent_auth_error(exc)
@@ -156,7 +164,7 @@ class GroqGeminiRouter:
                     key_slot="gemini_fallback",
                     attempts=attempts,
                 )
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 errors.append(f"gemini_fallback: {type(exc).__name__}: {exc}")
                 logger.error("Gemini fallback failed: %s", exc)
 
@@ -193,8 +201,8 @@ class GroqGeminiRouter:
                 client = self._build_groq_client(self.groq_keys[idx], temperature)
                 if hasattr(client, "stream"):
                     for chunk in client.stream(messages):
-                        piece = _extract_text(chunk)
-                        if piece:
+                        piece = _extract_text(chunk, strip=False)
+                        if piece.strip():
                             emitted = True
                             yield piece, LLMResult(
                                 content="",
@@ -218,7 +226,7 @@ class GroqGeminiRouter:
                     raise ValueError("Empty stream from Groq")
                 self._next_index = (idx + 1) % len(self.groq_keys)
                 return
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 if emitted:
                     raise
                 cooldown = (
@@ -237,8 +245,8 @@ class GroqGeminiRouter:
                 gemini_client = self._build_gemini_client(temperature)
                 if hasattr(gemini_client, "stream"):
                     for chunk in gemini_client.stream(messages):
-                        piece = _extract_text(chunk)
-                        if piece:
+                        piece = _extract_text(chunk, strip=False)
+                        if piece.strip():
                             emitted = True
                             yield piece, LLMResult(
                                 content="",
@@ -261,7 +269,7 @@ class GroqGeminiRouter:
                 if not emitted:
                     raise ValueError("Empty stream from Gemini")
                 return
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 if emitted:
                     raise
                 errors.append(f"gemini_fallback: {type(exc).__name__}: {exc}")

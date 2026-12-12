@@ -105,8 +105,8 @@ def get_liturgical_month(
             cached = json.loads(cache_file.read_text(encoding="utf-8"))
             if offline or cached.get("source") == "live":
                 return cached
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:
+            logger.warning("Ignoring unreadable calendar cache %s: %s", cache_file, exc)
 
     if not offline:
         url = f"http://calapi.inadiutorium.cz/api/v0/en/calendars/default/{year}/{month}"
@@ -126,7 +126,7 @@ def get_liturgical_month(
                 cal_dir.mkdir(parents=True, exist_ok=True)
                 cache_file.write_text(json.dumps(result, indent=2), encoding="utf-8")
                 return result
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.warning("CalAPI month fetch failed for %04d-%02d: %s", year, month, exc)
 
     return {

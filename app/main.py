@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import logging
+import secrets
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
@@ -14,11 +16,14 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app.config import Settings, get_settings
+from app import __version__
+from app.config import get_settings
 from app.data_sources.calendar_view import get_liturgical_month
+from app.data_sources.devotions import divine_mercy_chaplet, way_of_the_cross
 from app.data_sources.hours import get_prayer_for_hour
 from app.data_sources.prayers import list_prayers
 from app.data_sources.rosary import get_rosary_for_date
+from app.data_sources.scripture import canon_summary, lookup_passage
 from app.data_sources.seasons import get_season_guide
 from app.delivery.audio import (
     VoiceNoteSynthesizer,
@@ -32,6 +37,7 @@ from app.rag.catechism import CatechismHit
 from app.services.companion import CompanionReply, CompanionService
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+logger = logging.getLogger(__name__)
 
 
 class CheckInTurn(BaseModel):
@@ -133,28 +139,40 @@ def _serialize_reply(reply: CompanionReply) -> dict[str, Any]:
     }
 
 
+def _iter_sse_events(stream_iter):
+    """Render CompanionService stream tuples as SSE frames, converting failures into error events."""
+    try:
+        for event_name, item in stream_iter:
+            if event_name == "context":
+                day, hits = item
+                body = {
+                    "liturgy": day.model_dump(),
+                    "ccc_citations": _serialize_ccc_hits(hits),
+                }
+            elif event_name == "chunk":
+                body = {"delta": item}
+            else:
+                body = _serialize_reply(item)
+            yield f"event: {event_name}\ndata: {json.dumps(body, ensure_ascii=False)}\n\n"
+    except AllProvidersExhaustedError as exc:
+        yield f"event: error\ndata: {json.dumps({'detail': str(exc)})}\n\n"
+    except Exception:
+        logger.exception("Companion stream failed")
+        yield (
+            "event: error\ndata: "
+            + json.dumps({"detail": "The companion stream was interrupted. Please try again."})
+            + "\n\n"
+        )
+    finally:
+        close = getattr(stream_iter, "close", None)
+        if callable(close):
+            close()
+
+
 def _sse_streaming_response(stream_iter) -> StreamingResponse:
     """Wrap a CompanionService stream generator in an SSE StreamingResponse."""
-
-    def event_stream():
-        try:
-            for event_name, item in stream_iter:
-                if event_name == "context":
-                    day, hits = item
-                    body = {
-                        "liturgy": day.model_dump(),
-                        "ccc_citations": _serialize_ccc_hits(hits),
-                    }
-                elif event_name == "chunk":
-                    body = {"delta": item}
-                else:
-                    body = _serialize_reply(item)
-                yield f"event: {event_name}\ndata: {json.dumps(body, ensure_ascii=False)}\n\n"
-        except AllProvidersExhaustedError as exc:
-            yield f"event: error\ndata: {json.dumps({'detail': str(exc)})}\n\n"
-
     return StreamingResponse(
-        event_stream(),
+        _iter_sse_events(stream_iter),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
@@ -185,7 +203,7 @@ def create_app(
 
     application = FastAPI(
         title="Cor ad Cor — Catholic Daily Liturgical Companion",
-        version="0.5.0",
+        version=__version__,
         lifespan=lifespan,
     )
 
@@ -221,6 +239,7 @@ def create_app(
         settings = service.settings
         return {
             "status": "ok",
+            "version": __version__,
             "groq_keys_configured": len(settings.get_groq_keys()),
             "gemini_fallback_configured": bool(settings.gemini_api_key.strip()),
             "embedding_provider": settings.resolved_embedding_provider(),
@@ -254,6 +273,36 @@ def create_app(
             "moment": moment or "all",
             "prayers": [p.to_dict() for p in prayers],
         }
+
+    @application.get("/api/v1/bible/books")
+    def get_bible_books() -> dict[str, Any]:
+        return canon_summary()
+
+    @application.get("/api/v1/bible/passage")
+    def get_bible_passage(
+        reference: str = Query(..., min_length=3, max_length=120),
+        offline: bool = Query(default=False),
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        try:
+            passage = lookup_passage(
+                reference,
+                cache_dir=service.settings.scripture_cache_dir,
+                offline=offline,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return passage.to_dict()
+
+    @application.get("/api/v1/devotions/stations")
+    def get_stations_of_the_cross() -> dict[str, Any]:
+        return way_of_the_cross().to_dict()
+
+    @application.get("/api/v1/devotions/divine-mercy")
+    def get_divine_mercy_chaplet() -> dict[str, Any]:
+        return divine_mercy_chaplet().to_dict()
 
     @application.get("/api/v1/hours")
     def get_liturgical_hour_prayer(
@@ -446,7 +495,7 @@ def create_app(
     ) -> JSONResponse:
         entries = service.export_memory_entries()
         payload = {
-            "exported_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+            "exported_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
             "total_entries": len(entries),
             "entries": [asdict(entry) for entry in entries],
         }
@@ -481,6 +530,61 @@ def create_app(
             )
             imported += 1
         return {"status": "imported", "imported_entries": imported}
+
+    @application.delete("/api/v1/memory/{entry_id}")
+    def delete_memory_entry(
+        entry_id: int,
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        if not service.journal.delete_entry(entry_id):
+            raise HTTPException(status_code=404, detail=f"Memory entry {entry_id} not found.")
+        return {"status": "deleted", "id": entry_id}
+
+    @application.get("/api/v1/bookmarks/export")
+    def export_saved_bookmarks(
+        service: CompanionService = Depends(get_service),
+    ) -> JSONResponse:
+        bookmarks = service.journal.list_bookmarks(limit=1000)
+        payload = {
+            "exported_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+            "total_bookmarks": len(bookmarks),
+            "bookmarks": [asdict(b) for b in bookmarks],
+        }
+        return JSONResponse(
+            content=payload,
+            headers={"Content-Disposition": 'attachment; filename="cor_ad_cor_bookmarks.json"'},
+        )
+
+    @application.post("/api/v1/bookmarks/import")
+    def import_saved_bookmarks(
+        payload: dict[str, Any],
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        raw_bookmarks = payload.get("bookmarks")
+        if not isinstance(raw_bookmarks, list):
+            raise HTTPException(
+                status_code=422,
+                detail="Expected JSON object with a 'bookmarks' list.",
+            )
+        imported = 0
+        for item in raw_bookmarks[:500]:
+            if not isinstance(item, dict):
+                continue
+            title = str(item.get("title") or "").strip()
+            content = str(item.get("content") or "").strip()
+            if not title or not content:
+                continue
+            service.journal.add_bookmark(
+                liturgical_date=str(item.get("liturgical_date") or dt.date.today().isoformat()),
+                category=str(item.get("category") or "reflection")[:40],
+                title=title[:200],
+                content=content[:12000],
+                ccc_citations=[
+                    str(c) for c in (item.get("ccc_citations") or []) if str(c).strip()
+                ],
+            )
+            imported += 1
+        return {"status": "imported", "imported_bookmarks": imported}
 
     @application.get("/api/v1/bookmarks")
     def list_saved_bookmarks(
@@ -600,7 +704,8 @@ def create_app(
         synthesizer: VoiceNoteSynthesizer = Depends(get_synthesizer),
     ) -> dict[str, Any]:
         expected_secret = service.settings.telegram_webhook_secret.strip()
-        if expected_secret and x_telegram_bot_api_secret_token != expected_secret:
+        provided_secret = x_telegram_bot_api_secret_token or ""
+        if expected_secret and not secrets.compare_digest(provided_secret, expected_secret):
             raise HTTPException(status_code=403, detail="Invalid Telegram webhook secret token.")
 
         bot = TelegramCompanionBot(

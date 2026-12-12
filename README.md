@@ -56,6 +56,10 @@ flowchart LR
   - **Daily Rosary Mysteries** (`GET /api/v1/rosary`, Telegram `/rosary`) with Scripture, Fruits, and `CCC §` anchors.
   - **Spoken Voice-Notes** (`POST /api/v1/audio/voice-note` via `edge-tts`) + **Telegram Bot** (`scripts/run_telegram_bot.py` & `POST /api/v1/telegram/webhook`) + **Scheduled Digest** (`scripts/send_daily_digest.py`).
   - **Production Ready:** Per-IP rate limiting & security headers (`app/middleware.py`), `Dockerfile`, `docker-compose.yml`, `render.yaml`, and GitHub Actions CI.
+- **0.6.0 — Scripture, Devotions & Backups:**
+  - **Bible Passage Lookup** (`GET /api/v1/bible/passage`) across the **73-book Catholic canon** (`GET /api/v1/bible/books`), cached locally for offline prayer.
+  - **Stations of the Cross** and the **Divine Mercy Chaplet** (`GET /api/v1/devotions/stations`, `GET /api/v1/devotions/divine-mercy`) with original meditations and traditional prayers.
+  - Individual journal entry deletion, bookmark export/import, and per-route `X-RateLimit-*` headers.
 
 ## Quickstart
 
@@ -76,11 +80,46 @@ Copy-Item .env.example .env
 .venv\Scripts\python scripts\smoke_live.py
 ```
 
+## Development & Quality Gates
+
+```powershell
+.venv\Scripts\pip install -r requirements-dev.txt
+
+.venv\Scripts\ruff check .                               # lint
+.venv\Scripts\mypy                                       # type-check the app package
+.venv\Scripts\pytest --cov=app --cov-report=term-missing # tests + coverage
+```
+
+CI (`.github/workflows/ci.yml`) runs lint, type-check, and the test suite with a coverage floor on every push and pull request.
+
+## Project Layout
+
+```text
+app/
+  config.py             # env-driven settings
+  main.py               # FastAPI app factory & routes
+  middleware.py         # per-IP rate limiting + security headers
+  data_sources/         # liturgy, calendar, hours, rosary, prayers, seasons
+  delivery/             # Telegram bot + edge-tts voice notes
+  llm/router.py         # 4-key Groq rotation with Gemini fallback
+  memory/journal.py     # opt-in local SQLite journal & bookmarks
+  rag/                  # CCC loader, FAISS index, citation verifier
+  services/companion.py # orchestration service
+  static/               # installable PWA (HTML/CSS/JS + service worker)
+data/                   # CCC corpus, generated FAISS index, caches, journal
+scripts/                # data ingestion, Telegram runner, digest, smoke test
+tests/                  # pytest suite
+```
+
 ## Docker / Cloud Deployment
 
 ```powershell
 docker compose up --build
 ```
-Or deploy directly via the included [`render.yaml`](render.yaml) blueprint.
+Or deploy directly via the included [`render.yaml`](render.yaml) blueprint. The container listens on `PORT` when the host provides one (Render, Cloud Run), defaulting to `8000`.
 
 > **Pastoral Boundary:** *Cor ad Cor* is a prayerful companion grounded in Sacred Scripture and the Catechism of the Catholic Church. It is not a substitute for professional mental health counseling, spiritual direction, or the Sacrament of Penance and Reconciliation with a Catholic priest.
+
+## License
+
+Released under the [MIT License](LICENSE). Scripture quotations are from the public-domain World English Bible via [bible-api.com](https://bible-api.com).

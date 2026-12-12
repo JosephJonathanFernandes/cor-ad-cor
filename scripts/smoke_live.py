@@ -35,7 +35,7 @@ def main() -> None:
             bio = fetch_saint_biography(saint.title)
             if bio:
                 print(f"[PASS] Saint Bio ({saint.title}): {bio[:130]}...")
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         print(f"[FAIL] CalAPI: {type(exc).__name__}: {exc}")
 
     try:
@@ -43,13 +43,13 @@ def main() -> None:
         print(f"[PASS] Vatican News: readings={len(vn_readings)}, papal_reflection={len(papal)} chars")
         for r in vn_readings:
             print(f"       - {r.label} ({r.citation}): {len(r.text)} chars")
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         print(f"[FAIL] Vatican News: {type(exc).__name__}: {exc}")
 
     try:
         cites = fetch_lectionary_citations(target)
         print(f"[PASS] Lectionary Citations API: {cites}")
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         print(f"[FAIL] Lectionary Citations API: {type(exc).__name__}: {exc}")
 
     settings = get_settings()

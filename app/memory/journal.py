@@ -7,6 +7,8 @@ import datetime as dt
 import json
 import re
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
@@ -39,6 +41,15 @@ _THEME_PATTERNS: dict[str, re.Pattern[str]] = {
         r"\b(trust\w*|surrender\w*|will of god|letting go|patience|hope)\b", re.I
     ),
 }
+
+
+def _load_json_list(raw: str | None) -> list[str]:
+    """Parse a JSON list column defensively so one corrupt row cannot break the journal."""
+    try:
+        value = json.loads(raw or "[]")
+    except (TypeError, json.JSONDecodeError):
+        return []
+    return [str(item) for item in value] if isinstance(value, list) else []
 
 
 def extract_themes(text: str) -> list[str]:
@@ -121,13 +132,18 @@ class JournalStore:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_schema()
 
-    def _connect(self) -> sqlite3.Connection:
+    @contextmanager
+    def _connection(self) -> Iterator[sqlite3.Connection]:
+        """Open a SQLite connection and always close it, even when a query raises."""
         conn = sqlite3.connect(str(self.db_path))
         conn.row_factory = sqlite3.Row
-        return conn
+        try:
+            yield conn
+        finally:
+            conn.close()
 
     def _init_schema(self) -> None:
-        with self._connect() as conn:
+        with self._connection() as conn:
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS journal_entries (
@@ -174,9 +190,9 @@ class JournalStore:
         combined_text = " ".join(part for part in (user_note, consolation, desolation) if part)
         themes = extract_themes(combined_text)
         citations = ccc_citations or []
-        now_iso = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+        now_iso = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
 
-        with self._connect() as conn:
+        with self._connection() as conn:
             cursor = conn.execute(
                 """
                 INSERT INTO journal_entries (
@@ -223,7 +239,7 @@ class JournalStore:
         query += " ORDER BY id DESC LIMIT ?"
         params.append(limit)
 
-        with self._connect() as conn:
+        with self._connection() as conn:
             rows = conn.execute(query, params).fetchall()
 
         entries: list[JournalEntry] = []
@@ -238,8 +254,8 @@ class JournalStore:
                     user_note=str(row["user_note"]),
                     consolation=str(row["consolation"]),
                     desolation=str(row["desolation"]),
-                    themes=json.loads(row["themes_json"] or "[]"),
-                    ccc_citations=json.loads(row["ccc_citations_json"] or "[]"),
+                    themes=_load_json_list(row["themes_json"]),
+                    ccc_citations=_load_json_list(row["ccc_citations_json"]),
                 )
             )
         return entries
@@ -274,10 +290,17 @@ class JournalStore:
 
     def clear_all(self) -> int:
         """Delete all stored journal entries (e.g., after Confession or on user request)."""
-        with self._connect() as conn:
+        with self._connection() as conn:
             cursor = conn.execute("DELETE FROM journal_entries")
             conn.commit()
             return int(cursor.rowcount or 0)
+
+    def delete_entry(self, entry_id: int) -> bool:
+        """Delete a single saved reflection by ID; returns False when it does not exist."""
+        with self._connection() as conn:
+            cursor = conn.execute("DELETE FROM journal_entries WHERE id = ?", (entry_id,))
+            conn.commit()
+            return int(cursor.rowcount or 0) > 0
 
     def add_bookmark(
         self,
@@ -289,9 +312,9 @@ class JournalStore:
         ccc_citations: list[str] | None = None,
     ) -> BookmarkEntry:
         """Save a meaningful reflection to the user's local spiritual treasury."""
-        now_iso = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+        now_iso = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
         citations = ccc_citations or []
-        with self._connect() as conn:
+        with self._connection() as conn:
             cursor = conn.execute(
                 """
                 INSERT INTO bookmarks (
@@ -322,7 +345,7 @@ class JournalStore:
 
     def list_bookmarks(self, *, limit: int = 50) -> list[BookmarkEntry]:
         """Return saved reflections ordered newest first."""
-        with self._connect() as conn:
+        with self._connection() as conn:
             rows = conn.execute(
                 "SELECT * FROM bookmarks ORDER BY id DESC LIMIT ?",
                 (limit,),
@@ -335,14 +358,14 @@ class JournalStore:
                 category=str(row["category"]),
                 title=str(row["title"]),
                 content=str(row["content"]),
-                ccc_citations=json.loads(row["ccc_citations_json"] or "[]"),
+                ccc_citations=_load_json_list(row["ccc_citations_json"]),
             )
             for row in rows
         ]
 
     def delete_bookmark(self, bookmark_id: int) -> bool:
         """Remove a single saved bookmark by ID."""
-        with self._connect() as conn:
+        with self._connection() as conn:
             cursor = conn.execute("DELETE FROM bookmarks WHERE id = ?", (bookmark_id,))
             conn.commit()
             return int(cursor.rowcount or 0) > 0
