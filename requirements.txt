@@ -11,4 +11,4 @@ langchain-google-genai>=2.0.0
 faiss-cpu>=1.9.0
 numpy>=1.26.0
 edge-tts>=7.0.0
-pytest>=8.3.0
+pytest>=9.2.0
