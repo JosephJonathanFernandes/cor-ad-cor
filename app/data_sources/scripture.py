@@ -118,6 +118,16 @@ class BibleBook:
 
 
 @dataclass(frozen=True)
+class ScriptureVerse:
+    """One numbered verse inside a Scripture passage."""
+
+    book: str
+    chapter: int
+    verse: int
+    text: str
+
+
+@dataclass(frozen=True)
 class ScripturePassage:
     """A resolved Scripture passage, whether fetched live or served from cache."""
 
@@ -126,9 +136,37 @@ class ScripturePassage:
     translation: str
     source: str  # live | cache
     fetched_at: str = ""
+    verses: tuple[ScriptureVerse, ...] = ()
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
+
+
+def _parse_verses(raw_verses: object) -> tuple[ScriptureVerse, ...]:
+    """Normalize bible-api verse objects into typed verses, skipping malformed entries."""
+    if not isinstance(raw_verses, list):
+        return ()
+    verses: list[ScriptureVerse] = []
+    for item in raw_verses:
+        if not isinstance(item, dict):
+            continue
+        text = str(item.get("text") or "").strip()
+        if not text:
+            continue
+        try:
+            chapter = int(item.get("chapter") or 0)
+            verse = int(item.get("verse") or 0)
+        except (TypeError, ValueError):
+            continue
+        verses.append(
+            ScriptureVerse(
+                book=str(item.get("book_name") or "").strip(),
+                chapter=chapter,
+                verse=verse,
+                text=text,
+            )
+        )
+    return tuple(verses)
 
 
 def canon_books() -> list[BibleBook]:
@@ -272,13 +310,16 @@ def lookup_passage(
     if path.exists():
         try:
             cached = json.loads(path.read_text(encoding="utf-8"))
-            return ScripturePassage(
-                reference=str(cached.get("reference") or normalized),
-                text=str(cached.get("text") or ""),
-                translation=str(cached.get("translation") or ""),
-                source="cache",
-                fetched_at=str(cached.get("fetched_at") or ""),
-            )
+            # Legacy cache entries predate verse-level storage: refresh them once when online.
+            if cached.get("verses") is not None or offline:
+                return ScripturePassage(
+                    reference=str(cached.get("reference") or normalized),
+                    text=str(cached.get("text") or ""),
+                    translation=str(cached.get("translation") or ""),
+                    source="cache",
+                    fetched_at=str(cached.get("fetched_at") or ""),
+                    verses=_parse_verses(cached.get("verses")),
+                )
         except (OSError, json.JSONDecodeError) as exc:
             logger.warning("Ignoring unreadable Scripture cache %s: %s", path, exc)
 
@@ -298,6 +339,7 @@ def lookup_passage(
         translation=str(payload.get("translation_name") or "World English Bible"),
         source="live",
         fetched_at=dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+        verses=_parse_verses(payload.get("verses")),
     )
     cache_dir.mkdir(parents=True, exist_ok=True)
     path.write_text(
@@ -307,6 +349,7 @@ def lookup_passage(
                 "text": passage.text,
                 "translation": passage.translation,
                 "fetched_at": passage.fetched_at,
+                "verses": [asdict(verse) for verse in passage.verses],
             },
             ensure_ascii=False,
             indent=2,

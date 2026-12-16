@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import json
 import logging
 import secrets
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Literal
@@ -34,6 +35,7 @@ from app.delivery.audio import (
     estimate_duration_seconds,
     prepare_spoken_script,
 )
+from app.delivery.reminders import run_reminders
 from app.delivery.telegram_bot import TelegramCompanionBot
 from app.llm.router import AllProvidersExhaustedError
 from app.middleware import SecurityAndRateLimitMiddleware
@@ -234,7 +236,19 @@ def create_app(
             voice=settings.tts_voice,
             rate=settings.tts_rate,
         )
-        yield
+
+        reminder_task: asyncio.Task[None] | None = None
+        if settings.reminder_morning_time or settings.reminder_evening_time:
+            reminder_task = asyncio.create_task(
+                run_reminders(settings=settings, service=app.state.companion_service)
+            )
+        try:
+            yield
+        finally:
+            if reminder_task is not None:
+                reminder_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await reminder_task
 
     application = FastAPI(
         title="Cor ad Cor — Catholic Daily Liturgical Companion",
@@ -285,6 +299,9 @@ def create_app(
             "ccc_index_ready": (settings.ccc_index_dir / "index.faiss").exists(),
             "ccc_paragraphs_indexed": len(service.ccc_index.paragraph_map),
             "telegram_configured": bool(settings.telegram_bot_token.strip()),
+            "reminders_configured": bool(
+                settings.reminder_morning_time or settings.reminder_evening_time
+            ),
             "tts_voice": settings.tts_voice,
         }
 

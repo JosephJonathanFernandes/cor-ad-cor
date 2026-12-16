@@ -4,6 +4,20 @@ All notable changes to Cor ad Cor are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.11.0] - 2026-12-16
+
+### Added
+
+- **Verse-level Scripture**: bible-api verses are preserved in the passage response and
+  cache, rendered as numbered verses, and can be highlighted with the highlight
+  persisted in local storage.
+- **Guided Rosary completion**: the current decade's mystery is announced, the closing
+  Hail Holy Queen appears after the fifth decade, and the current prayer can be spoken.
+- **Listen buttons for every prayer** in the treasury using browser speech synthesis.
+- **Scheduled Telegram prayer reminders** (`REMINDER_MORNING_TIME` / `REMINDER_EVENING_TIME`)
+  running as a background task: intention-aware morning and evening messages, with a
+  status row in Settings and config support in `render.yaml`.
+
 ## [0.10.0] - 2026-12-15
 
 ### Added

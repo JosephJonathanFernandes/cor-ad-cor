@@ -56,6 +56,11 @@ class Settings(BaseSettings):
     telegram_webhook_secret: str = ""
     rate_limit_per_minute: int = Field(default=30, ge=0)
 
+    # Scheduled Telegram prayer reminders (HH:MM, 24-hour clock; empty disables)
+    reminder_morning_time: str = ""
+    reminder_evening_time: str = ""
+    reminder_offline: bool = False
+
     def get_groq_keys(self) -> list[str]:
         """Return deduplicated, non-empty Groq API keys in priority order."""
         candidates = [

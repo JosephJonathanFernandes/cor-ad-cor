@@ -25,6 +25,7 @@ const state = {
   calendarYear: null,
   calendarMonth: null,
   novenaTemplates: [],
+  rosaryMysteries: [],
   prayers: [],
   lastScripture: null,
   cccPlan: null,
@@ -39,6 +40,8 @@ const ROSARY_PRAYERS = {
     "Glory be to the Father, and to the Son, and to the Holy Spirit. As it was in the beginning, is now, and ever shall be, world without end. Amen.",
   fatima:
     "O my Jesus, forgive us our sins, save us from the fires of hell; lead all souls to heaven, especially those in most need of thy mercy.",
+  hailHolyQueen:
+    "Hail, holy Queen, Mother of mercy, our life, our sweetness, and our hope. To thee do we cry, poor banished children of Eve. To thee do we send up our sighs, mourning and weeping in this valley of tears. Turn then, most gracious advocate, thine eyes of mercy toward us, and after this our exile, show unto us the blessed fruit of thy womb, Jesus. O clement, O loving, O sweet Virgin Mary. Amen.",
 };
 
 const els = {
@@ -84,6 +87,7 @@ const els = {
   rosaryPrayer: document.getElementById("rosary-prayer"),
   memorySearchInput: document.getElementById("memory-search-input"),
   bookmarksSearchInput: document.getElementById("bookmarks-search-input"),
+  reminderStatus: document.getElementById("reminder-status"),
   cccPlanProgressLabel: document.getElementById("ccc-plan-progress-label"),
   cccPlanProgressBar: document.getElementById("ccc-plan-progress-bar"),
   cccPlanSummary: document.getElementById("ccc-plan-summary"),
@@ -179,6 +183,7 @@ const els = {
   beadRow: document.getElementById("bead-row"),
   btnNextBead: document.getElementById("btn-next-bead"),
   btnResetBeads: document.getElementById("btn-reset-beads"),
+  btnListenRosary: document.getElementById("btn-listen-rosary"),
   btnHourPrayer: document.getElementById("btn-hour-prayer"),
   hourPrayerDrawer: document.getElementById("hour-prayer-drawer"),
   hourCanticleEyebrow: document.getElementById("hour-canticle-eyebrow"),
@@ -639,6 +644,12 @@ async function checkEngineHealth() {
       els.cccCountHint.textContent = `${data.ccc_paragraphs_indexed.toLocaleString()} paragraphs indexed`;
     }
 
+    if (els.reminderStatus) {
+      els.reminderStatus.textContent = data.reminders_configured
+        ? "Daily Telegram reminders are on"
+        : "Set REMINDER_MORNING_TIME / REMINDER_EVENING_TIME in .env";
+    }
+
     if (state.hasLiveKeys) {
       els.engineStatus.textContent = `Groq (${groqCount} key${groqCount === 1 ? "" : "s"})${hasGemini ? " + Gemini Fallback" : ""}`;
       els.engineStatus.classList.add("ready");
@@ -759,6 +770,9 @@ function renderRosary(rosary) {
   if (!els.rosaryList || !rosary) return;
   els.rosaryWeekdayEyebrow.textContent = `${rosary.weekday} Rosary`;
   els.rosarySetTitle.textContent = rosary.mystery_set;
+  state.rosaryMysteries = rosary.mysteries || [];
+  // Refresh the guided prayer now that the decade mysteries are available.
+  renderRosaryBeads();
   els.rosaryList.innerHTML = (rosary.mysteries || [])
     .map(
       (m) => `
@@ -1452,6 +1466,20 @@ function bindEvents() {
 
   if (els.scriptureResult) {
     els.scriptureResult.addEventListener("click", async (event) => {
+      const verseBtn = event.target.closest("[data-verse-action]");
+      if (verseBtn) {
+        const row = verseBtn.closest(".scripture-verse");
+        const key = row?.dataset.verseKey;
+        if (!key) return;
+        const highlights = prefs.get("verseHighlights", {});
+        if (highlights[key]) delete highlights[key];
+        else highlights[key] = true;
+        prefs.set("verseHighlights", highlights);
+        row.classList.toggle("highlighted", Boolean(highlights[key]));
+        verseBtn.textContent = highlights[key] ? "★" : "☆";
+        return;
+      }
+
       const actionBtn = event.target.closest("[data-scripture-action]");
       if (!actionBtn || !state.lastScripture) return;
       const passage = state.lastScripture;
@@ -1514,6 +1542,12 @@ function bindEvents() {
 
   if (els.prayersList) {
     els.prayersList.addEventListener("click", (event) => {
+      const listenBtn = event.target.closest("[data-prayer-action='listen']");
+      if (listenBtn) {
+        const prayer = state.prayers.find((p) => p.slug === listenBtn.dataset.slug);
+        if (prayer) speakText(`${prayer.title}. ${prayer.text}`, listenBtn);
+        return;
+      }
       const toggle = event.target.closest(".prayer-latin-toggle");
       if (!toggle) return;
       const prayer = state.prayers.find((p) => p.slug === toggle.dataset.slug);
@@ -1649,6 +1683,11 @@ function bindEvents() {
 
   if (els.btnNextBead) {
     els.btnNextBead.addEventListener("click", advanceRosaryBead);
+  }
+  if (els.btnListenRosary) {
+    els.btnListenRosary.addEventListener("click", () => {
+      speakText(els.rosaryPrayer?.textContent || "", els.btnListenRosary);
+    });
   }
   if (els.btnResetBeads) {
     els.btnResetBeads.addEventListener("click", () => {
@@ -2005,11 +2044,14 @@ async function loadPrayers() {
               ${escapeHtml(p.attribution)}
             </div>
             <div id="prayer-text-${escapeHtml(p.slug)}">${escapeHtml(p.text)}</div>
-            ${
-              p.latin_text
-                ? `<button type="button" class="btn-ghost prayer-latin-toggle" data-slug="${escapeHtml(p.slug)}" style="margin-top:0.5rem;">Show Latin</button>`
-                : ""
-            }
+            <div class="action-row" style="margin-top:0.5rem;">
+              <button type="button" class="btn-ghost" data-prayer-action="listen" data-slug="${escapeHtml(p.slug)}">Listen</button>
+              ${
+                p.latin_text
+                  ? `<button type="button" class="btn-ghost prayer-latin-toggle" data-slug="${escapeHtml(p.slug)}">Show Latin</button>`
+                  : ""
+              }
+            </div>
           </div>
         </details>
       `
@@ -2049,12 +2091,30 @@ async function lookupScripture(reference) {
     const params = new URLSearchParams({ reference: ref, offline: String(state.offline) });
     const data = await cachedJson(`/api/v1/bible/passage?${params}`);
     state.lastScripture = data;
-    const paragraphs = String(data.text || "")
-      .split(/\n+/)
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((line) => `<p style="margin:0 0 0.45rem;">${escapeHtml(line)}</p>`)
-      .join("");
+
+    const highlights = prefs.get("verseHighlights", {});
+    const verses = Array.isArray(data.verses) ? data.verses : [];
+    const paragraphs = verses.length
+      ? verses
+          .map((verse) => {
+            const key = `${verse.book}|${verse.chapter}:${verse.verse}`;
+            const highlighted = Boolean(highlights[key]);
+            return `
+              <div class="scripture-verse ${highlighted ? "highlighted" : ""}" data-verse-key="${escapeHtml(key)}">
+                <span class="verse-num">${verse.verse}</span>
+                <span class="verse-text">${escapeHtml(verse.text)}</span>
+                <button type="button" class="verse-action" data-verse-action="highlight" aria-label="Highlight verse ${verse.verse}">
+                  ${highlighted ? "★" : "☆"}
+                </button>
+              </div>`;
+          })
+          .join("")
+      : String(data.text || "")
+          .split(/\n+/)
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .map((line) => `<p style="margin:0 0 0.45rem;">${escapeHtml(line)}</p>`)
+          .join("");
     els.scriptureResult.innerHTML = `
       <div class="ccc-item">
         <div class="ccc-item-header">
@@ -2453,13 +2513,22 @@ async function loadLitanies() {
 }
 
 function rosaryPrayerForState() {
+  const mystery = state.rosaryMysteries[state.rosaryDecade - 1];
+  const mysteryTitle = mystery ? `${mystery.number}. ${mystery.title}` : "";
   if (state.rosaryBead === 0) {
-    return { title: `Decade ${state.rosaryDecade} of 5 — Our Father`, text: ROSARY_PRAYERS.ourFather };
+    return {
+      title: `Decade ${state.rosaryDecade} of 5 — Our Father`,
+      text: `${mysteryTitle ? `Contemplate: ${mysteryTitle}\n\n` : ""}${ROSARY_PRAYERS.ourFather}`,
+    };
   }
   if (state.rosaryBead <= 10) {
     return { title: `Hail Mary ${state.rosaryBead} of 10`, text: ROSARY_PRAYERS.hailMary };
   }
-  return { title: "Glory Be & Fatima Prayer", text: `${ROSARY_PRAYERS.gloryBe}\n\n${ROSARY_PRAYERS.fatima}` };
+  let text = `${ROSARY_PRAYERS.gloryBe}\n\n${ROSARY_PRAYERS.fatima}`;
+  if (state.rosaryDecade === 5) {
+    text += `\n\n${ROSARY_PRAYERS.hailHolyQueen}`;
+  }
+  return { title: "Glory Be & Fatima Prayer", text };
 }
 
 function persistRosaryState() {

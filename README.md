@@ -75,6 +75,9 @@ flowchart LR
 - **0.10.0 — Reading Plan & Search:**
   - **Catechism in a Year** reading plan covering all 2,865 paragraphs with local progress tracking (`/api/v1/ccc/plan`).
   - **Saints & Feasts search** across the liturgical year, a **litany treasury** (Loreto, Humility), and one-click saving of Scripture passages to bookmarks.
+- **0.11.0 — Habit & Depth:**
+  - **Scheduled Telegram reminders** for morning and evening prayer (`REMINDER_MORNING_TIME`, `REMINDER_EVENING_TIME`).
+  - **Verse-level Scripture highlighting**, a completed **guided Rosary** (mystery announcements, Hail Holy Queen, spoken prayer), and **Listen buttons for every prayer**.
 
 ## Quickstart
 
