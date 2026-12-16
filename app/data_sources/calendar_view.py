@@ -89,6 +89,45 @@ def parse_calapi_month_payload(payload: list[dict[str, Any]]) -> list[dict[str, 
     return days
 
 
+def search_liturgical_year(
+    query: str,
+    *,
+    year: int,
+    cache_dir: Path,
+    offline: bool = False,
+    limit: int = 40,
+) -> list[dict[str, Any]]:
+    """Search every month of a liturgical year for celebrations matching `query`."""
+    needle = query.strip().lower()
+    if len(needle) < 2:
+        return []
+
+    results: list[dict[str, Any]] = []
+    for month in range(1, 13):
+        month_view = get_liturgical_month(year, month, cache_dir=cache_dir, offline=offline)
+        for day in month_view.get("days", []):
+            title = str(day.get("title") or "")
+            rank = str(day.get("rank") or "").lower()
+            if not title or title.lower() == "ferial weekday":
+                continue
+            if rank == "ferial" and not day.get("is_sunday"):
+                continue
+            if needle in title.lower():
+                results.append(
+                    {
+                        "date": day.get("date"),
+                        "weekday": day.get("weekday"),
+                        "day": day.get("day"),
+                        "title": title,
+                        "rank": rank,
+                        "colour": day.get("colour"),
+                    }
+                )
+                if len(results) >= limit:
+                    return results
+    return results
+
+
 def get_liturgical_month(
     year: int,
     month: int,

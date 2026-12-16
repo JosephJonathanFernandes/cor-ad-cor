@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from app.config import Settings
 from app.data_sources import scripture
 from app.data_sources.devotions import divine_mercy_chaplet, way_of_the_cross
+from app.data_sources.prayers import list_prayers
 from app.data_sources.scripture import (
     canon_books,
     canon_summary,
@@ -19,6 +20,7 @@ from app.data_sources.scripture import (
 )
 from app.llm.router import GroqGeminiRouter
 from app.main import create_app
+from app.memory.journal import JournalStore
 from app.middleware import SecurityAndRateLimitMiddleware
 from app.rag.catechism import CatechismIndex, LocalDeterministicEmbeddings
 from app.services.companion import CompanionService
@@ -66,7 +68,12 @@ def test_catholic_canon_has_73_books() -> None:
 
 def test_normalize_reference_cleans_and_validates() -> None:
     assert normalize_reference("  John   3:16 ") == "John 3:16"
-    assert normalize_reference("Psalm 23") == "Psalm 23"
+    assert normalize_reference("Psalm 23") == "Psalms 23"
+    assert normalize_reference("Jn 3:16") == "John 3:16"
+    assert normalize_reference("1 Cor 13:4-7") == "1 Corinthians 13:4-7"
+    assert normalize_reference("Tob 12:6") == "Tobit 12:6"
+    # Ambiguous abbreviations are left untouched rather than guessed.
+    assert normalize_reference("ph 1:1") == "ph 1:1"
     with pytest.raises(ValueError):
         normalize_reference("")
     with pytest.raises(ValueError):
@@ -98,6 +105,69 @@ def test_lookup_passage_caches_remote_result(tmp_path: Path, monkeypatch) -> Non
 def test_lookup_passage_offline_without_cache_raises(tmp_path: Path) -> None:
     with pytest.raises(RuntimeError, match="not cached"):
         lookup_passage("John 3:16", cache_dir=tmp_path, offline=True)
+
+
+def test_prayer_treasury_includes_core_prayers_with_latin() -> None:
+    prayers = list_prayers()
+    slugs = {p.slug for p in prayers}
+    assert {"our-father", "hail-mary", "glory-be", "apostles-creed", "salve-regina"} <= slugs
+    our_father = next(p for p in prayers if p.slug == "our-father")
+    assert "Pater noster" in our_father.latin_text
+    core = list_prayers("core")
+    assert core
+    assert all(p.moment == "core" for p in core)
+
+
+def test_journal_and_bookmark_search(tmp_path: Path) -> None:
+    store = JournalStore(tmp_path / "memory.db")
+    store.add_entry(
+        liturgical_date="2026-12-01",
+        season="Advent",
+        entry_type="checkin",
+        user_note="Anxious about work",
+    )
+    store.add_entry(
+        liturgical_date="2026-12-02",
+        season="Advent",
+        entry_type="checkin",
+        user_note="Grateful for rest",
+    )
+
+    anxious = store.list_entries(query="anxious")
+    assert len(anxious) == 1
+    assert "Anxious" in anxious[0].user_note
+    assert store.season_summary(query="grateful").total_entries == 1
+
+    store.add_bookmark(
+        liturgical_date="2026-12-01",
+        category="daily",
+        title="Advent hope",
+        content="Wait in hope",
+    )
+    assert len(store.list_bookmarks(query="hope")) == 1
+    assert store.list_bookmarks(query="nothing-matches") == []
+
+
+def test_full_data_export_endpoint(tmp_path: Path) -> None:
+    service = _make_service(tmp_path)
+    service.journal.add_entry(
+        liturgical_date="2026-12-10",
+        season="Advent",
+        entry_type="checkin",
+        user_note="A private note.",
+    )
+    service.journal.add_intention(text="For peace")
+    app = create_app(service_override=service, rate_limit_per_minute=0)
+
+    with TestClient(app) as client:
+        response = client.get("/api/v1/data/export")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["app_version"]
+    assert len(payload["journal_entries"]) == 1
+    assert len(payload["intentions"]) == 1
+    assert "Content-Disposition" in response.headers
 
 
 # --- Devotions ---------------------------------------------------------------

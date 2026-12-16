@@ -25,6 +25,20 @@ const state = {
   calendarYear: null,
   calendarMonth: null,
   novenaTemplates: [],
+  prayers: [],
+  lastScripture: null,
+  cccPlan: null,
+};
+
+const ROSARY_PRAYERS = {
+  ourFather:
+    "Our Father, who art in heaven, hallowed be thy name; thy kingdom come; thy will be done on earth as it is in heaven. Give us this day our daily bread; and forgive us our trespasses as we forgive those who trespass against us; and lead us not into temptation, but deliver us from evil. Amen.",
+  hailMary:
+    "Hail Mary, full of grace, the Lord is with thee. Blessed art thou among women, and blessed is the fruit of thy womb, Jesus. Holy Mary, Mother of God, pray for us sinners, now and at the hour of our death. Amen.",
+  gloryBe:
+    "Glory be to the Father, and to the Son, and to the Holy Spirit. As it was in the beginning, is now, and ever shall be, world without end. Amen.",
+  fatima:
+    "O my Jesus, forgive us our sins, save us from the fires of hell; lead all souls to heaven, especially those in most need of thy mercy.",
 };
 
 const els = {
@@ -59,6 +73,27 @@ const els = {
   intentionInput: document.getElementById("intention-input"),
   intentionsList: document.getElementById("intentions-list"),
   intentionsCount: document.getElementById("intentions-count"),
+  btnSettings: document.getElementById("btn-settings"),
+  settingsPanel: document.getElementById("settings-panel"),
+  reducedMotionToggle: document.getElementById("reduced-motion-toggle"),
+  btnInstallApp: document.getElementById("btn-install-app"),
+  btnResetPrefs: document.getElementById("btn-reset-prefs"),
+  bibleBookSelect: document.getElementById("bible-book-select"),
+  bibleChapterInput: document.getElementById("bible-chapter-input"),
+  btnOpenChapter: document.getElementById("btn-open-chapter"),
+  rosaryPrayer: document.getElementById("rosary-prayer"),
+  memorySearchInput: document.getElementById("memory-search-input"),
+  bookmarksSearchInput: document.getElementById("bookmarks-search-input"),
+  cccPlanProgressLabel: document.getElementById("ccc-plan-progress-label"),
+  cccPlanProgressBar: document.getElementById("ccc-plan-progress-bar"),
+  cccPlanSummary: document.getElementById("ccc-plan-summary"),
+  cccPlanList: document.getElementById("ccc-plan-list"),
+  btnToggleCccPlan: document.getElementById("btn-toggle-ccc-plan"),
+  btnCccPlanToday: document.getElementById("btn-ccc-plan-today"),
+  saintsSearchForm: document.getElementById("saints-search-form"),
+  saintsSearchInput: document.getElementById("saints-search-input"),
+  saintsSearchResults: document.getElementById("saints-search-results"),
+  litaniesList: document.getElementById("litanies-list"),
   cccSearchForm: document.getElementById("ccc-search-form"),
   cccSearchInput: document.getElementById("ccc-search-input"),
   tabDaily: document.getElementById("tab-daily"),
@@ -152,6 +187,126 @@ const els = {
   hourDevotionTitle: document.getElementById("hour-devotion-title"),
   hourDevotionText: document.getElementById("hour-devotion-text"),
 };
+
+const PREF_PREFIX = "cac:";
+
+const prefs = {
+  get(key, fallback = null) {
+    try {
+      const raw = localStorage.getItem(PREF_PREFIX + key);
+      return raw === null ? fallback : JSON.parse(raw);
+    } catch {
+      return fallback;
+    }
+  },
+  set(key, value) {
+    try {
+      localStorage.setItem(PREF_PREFIX + key, JSON.stringify(value));
+    } catch {
+      // Private mode or full storage: preferences are best-effort.
+    }
+  },
+  remove(key) {
+    try {
+      localStorage.removeItem(PREF_PREFIX + key);
+    } catch {
+      // Ignore storage errors.
+    }
+  },
+};
+
+function showToast(message, type = "info") {
+  const container = document.getElementById("toast-container");
+  if (!container) return;
+  const toast = document.createElement("div");
+  toast.className = `toast toast-${type}`;
+  toast.textContent = message;
+  container.appendChild(toast);
+  setTimeout(() => {
+    toast.classList.add("toast-leave");
+    setTimeout(() => toast.remove(), 300);
+  }, 3200);
+}
+
+function applyPreferences() {
+  const prefersDark = window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+  const theme = prefs.get("theme", prefersDark ? "dark" : "light");
+  document.documentElement.dataset.theme = theme;
+  if (els.themeToggle) {
+    els.themeToggle.textContent = theme === "dark" ? "Morning Light" : "Evening Vigil";
+  }
+
+  const scale = prefs.get("fontScale", "normal");
+  document.documentElement.dataset.fontScale = scale;
+  document.querySelectorAll(".font-scale-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.fontScale === scale);
+  });
+
+  const prefersReduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const reduced = Boolean(prefs.get("reducedMotion", prefersReduced));
+  document.documentElement.dataset.reducedMotion = reduced ? "true" : "false";
+  if (els.reducedMotionToggle) els.reducedMotionToggle.checked = reduced;
+}
+
+function enableTabKeyboard(selector) {
+  const tabs = Array.from(document.querySelectorAll(selector));
+  tabs.forEach((tab, index) => {
+    tab.addEventListener("keydown", (event) => {
+      if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      let nextIndex = index;
+      if (event.key === "ArrowRight") nextIndex = (index + 1) % tabs.length;
+      else if (event.key === "ArrowLeft") nextIndex = (index - 1 + tabs.length) % tabs.length;
+      else if (event.key === "Home") nextIndex = 0;
+      else if (event.key === "End") nextIndex = tabs.length - 1;
+      tabs[nextIndex].focus();
+      tabs[nextIndex].click();
+    });
+  });
+}
+
+async function shareText(title, text) {
+  if (navigator.share) {
+    try {
+      await navigator.share({ title, text });
+      return;
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast("Copied to clipboard.", "success");
+  } catch {
+    showToast("Could not share or copy automatically.", "error");
+  }
+}
+
+function speakText(text, button = null) {
+  if (!("speechSynthesis" in window)) {
+    showToast("Speech is not supported in this browser. Try Download MP3 instead.", "error");
+    return;
+  }
+  if (window.speechSynthesis.speaking) {
+    window.speechSynthesis.cancel();
+    if (button && button.dataset.speaking === "true") {
+      button.dataset.speaking = "false";
+      button.textContent = "Listen";
+      return;
+    }
+  }
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.rate = 0.92;
+  if (button) {
+    button.dataset.speaking = "true";
+    button.textContent = "Stop";
+    utterance.onend = () => {
+      button.dataset.speaking = "false";
+      button.textContent = "Listen";
+    };
+  }
+  window.speechSynthesis.speak(utterance);
+}
 
 /**
  * Tiny IndexedDB cache for GET API responses. When the network is unavailable,
@@ -318,10 +473,12 @@ function switchSourceTab(target) {
     const active = btn.dataset.sourceTab === target;
     btn.classList.toggle("active", active);
     btn.setAttribute("aria-selected", String(active));
+    btn.tabIndex = active ? 0 : -1;
   });
   document.querySelectorAll(".source-pane").forEach((pane) => {
     pane.hidden = pane.dataset.sourcePane !== target;
   });
+  prefs.set("sourceTab", target);
 }
 
 async function handleCitationClick(event) {
@@ -518,6 +675,7 @@ async function loadLiturgyContext() {
     }
   }
   await loadCalendarMonth();
+  await loadCccPlan();
 }
 
 function shiftCalendarMonth(delta) {
@@ -888,11 +1046,12 @@ async function submitExamen({ demo = false } = {}) {
   }
 }
 
-async function loadSeasonMemory() {
+async function loadSeasonMemory(search) {
+  const query = search === undefined ? (els.memorySearchInput?.value || "").trim() : search;
   try {
-    const res = await fetch("/api/v1/memory");
-    if (!res.ok) return;
-    const data = await res.json();
+    const params = new URLSearchParams();
+    if (query) params.set("q", query);
+    const data = await cachedJson(`/api/v1/memory${params.toString() ? `?${params}` : ""}`);
     const total = data.total_entries || 0;
     const days = data.distinct_days || 0;
     const rhythm = days > 0 ? ` • ${days} day${days === 1 ? "" : "s"} prayed` : "";
@@ -979,8 +1138,10 @@ function switchTab(target) {
     const active = name === target;
     tabEl.classList.toggle("active", active);
     tabEl.setAttribute("aria-selected", String(active));
+    tabEl.tabIndex = active ? 0 : -1;
     panelEl.hidden = !active;
   }
+  prefs.set("modeTab", target);
   if (target === "confession") {
     loadSeasonMemory();
   }
@@ -1095,11 +1256,65 @@ function bindEvents() {
   });
 
   els.themeToggle.addEventListener("click", () => {
-    const html = document.documentElement;
-    const next = html.dataset.theme === "dark" ? "light" : "dark";
-    html.dataset.theme = next;
-    els.themeToggle.textContent = next === "dark" ? "Morning Light" : "Evening Vigil";
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    prefs.set("theme", next);
+    applyPreferences();
   });
+
+  if (els.btnSettings && els.settingsPanel) {
+    els.btnSettings.addEventListener("click", () => {
+      const expanded = els.btnSettings.getAttribute("aria-expanded") === "true";
+      els.btnSettings.setAttribute("aria-expanded", String(!expanded));
+      els.settingsPanel.hidden = expanded;
+    });
+    document.addEventListener("click", (event) => {
+      if (els.settingsPanel.hidden || event.target.closest(".settings-wrap")) return;
+      els.settingsPanel.hidden = true;
+      els.btnSettings.setAttribute("aria-expanded", "false");
+    });
+  }
+
+  document.querySelectorAll(".font-scale-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      prefs.set("fontScale", btn.dataset.fontScale);
+      applyPreferences();
+    });
+  });
+
+  if (els.reducedMotionToggle) {
+    els.reducedMotionToggle.addEventListener("change", () => {
+      prefs.set("reducedMotion", els.reducedMotionToggle.checked);
+      applyPreferences();
+    });
+  }
+
+  if (els.btnResetPrefs) {
+    els.btnResetPrefs.addEventListener("click", () => {
+      ["theme", "fontScale", "reducedMotion", "sourceTab", "modeTab", "rosary"].forEach((key) =>
+        prefs.remove(key)
+      );
+      applyPreferences();
+      showToast("Preferences reset.", "success");
+    });
+  }
+
+  if (typeof window !== "undefined") {
+    let deferredInstallPrompt = null;
+    window.addEventListener("beforeinstallprompt", (event) => {
+      event.preventDefault();
+      deferredInstallPrompt = event;
+      if (els.btnInstallApp) els.btnInstallApp.hidden = false;
+    });
+    if (els.btnInstallApp) {
+      els.btnInstallApp.addEventListener("click", async () => {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice;
+        deferredInstallPrompt = null;
+        els.btnInstallApp.hidden = true;
+      });
+    }
+  }
 
   if (els.btnHourPrayer && els.hourPrayerDrawer) {
     els.btnHourPrayer.addEventListener("click", () => {
@@ -1160,7 +1375,7 @@ function bindEvents() {
           els.btnCopyConfession.textContent = "Copy for Confession";
         }, 1800);
       } catch {
-        alert("Could not copy automatically. Please select and copy the text.");
+        showToast("Could not copy automatically. Please select and copy the text.", "error");
       }
     });
   }
@@ -1223,6 +1438,97 @@ function bindEvents() {
       lookupScripture(reference);
     });
   });
+
+  if (els.btnOpenChapter) {
+    els.btnOpenChapter.addEventListener("click", () => {
+      const book = els.bibleBookSelect?.value || "";
+      if (!book) return;
+      const chapter = Math.max(1, Number(els.bibleChapterInput?.value || "1"));
+      const reference = `${book} ${chapter}`;
+      if (els.scriptureInput) els.scriptureInput.value = reference;
+      lookupScripture(reference);
+    });
+  }
+
+  if (els.scriptureResult) {
+    els.scriptureResult.addEventListener("click", async (event) => {
+      const actionBtn = event.target.closest("[data-scripture-action]");
+      if (!actionBtn || !state.lastScripture) return;
+      const passage = state.lastScripture;
+      const plainText = `${passage.reference} (${passage.translation})\n\n${passage.text}`;
+      const action = actionBtn.dataset.scriptureAction;
+      if (action === "copy") {
+        try {
+          await navigator.clipboard.writeText(plainText);
+          showToast("Passage copied to clipboard.", "success");
+        } catch {
+          showToast("Could not copy the passage.", "error");
+        }
+      } else if (action === "share") {
+        await shareText(`Cor ad Cor — ${passage.reference}`, plainText);
+      } else if (action === "listen") {
+        speakText(`${passage.reference}. ${passage.text}`, actionBtn);
+      } else if (action === "save") {
+        const res = await fetch("/api/v1/bookmarks", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            liturgical_date: state.date,
+            category: "scripture",
+            title: passage.reference,
+            content: passage.text,
+            ccc_citations: [],
+          }),
+        });
+        if (res.ok) {
+          showToast("Passage saved to your treasury.", "success");
+          await loadBookmarks();
+        } else {
+          showToast("Could not save the passage.", "error");
+        }
+      }
+    });
+  }
+
+  if (els.memorySearchInput) {
+    let memorySearchTimer = null;
+    els.memorySearchInput.addEventListener("input", () => {
+      clearTimeout(memorySearchTimer);
+      memorySearchTimer = setTimeout(
+        () => loadSeasonMemory(els.memorySearchInput.value.trim()),
+        250
+      );
+    });
+  }
+
+  if (els.bookmarksSearchInput) {
+    let bookmarkSearchTimer = null;
+    els.bookmarksSearchInput.addEventListener("input", () => {
+      clearTimeout(bookmarkSearchTimer);
+      bookmarkSearchTimer = setTimeout(
+        () => loadBookmarks(els.bookmarksSearchInput.value.trim()),
+        250
+      );
+    });
+  }
+
+  if (els.prayersList) {
+    els.prayersList.addEventListener("click", (event) => {
+      const toggle = event.target.closest(".prayer-latin-toggle");
+      if (!toggle) return;
+      const prayer = state.prayers.find((p) => p.slug === toggle.dataset.slug);
+      if (!prayer || !prayer.latin_text) return;
+      const textEl = document.getElementById(`prayer-text-${prayer.slug}`);
+      if (!textEl) return;
+      const showLatin = toggle.dataset.showing !== "latin";
+      textEl.textContent = showLatin ? prayer.latin_text : prayer.text;
+      toggle.dataset.showing = showLatin ? "latin" : "english";
+      toggle.textContent = showLatin ? "Show English" : "Show Latin";
+    });
+  }
+
+  enableTabKeyboard(".mode-tab");
+  enableTabKeyboard(".source-tab");
 
   if (els.memoryEntriesList) {
     els.memoryEntriesList.addEventListener("click", async (e) => {
@@ -1348,6 +1654,7 @@ function bindEvents() {
     els.btnResetBeads.addEventListener("click", () => {
       state.rosaryDecade = 1;
       state.rosaryBead = 0;
+      persistRosaryState();
       renderRosaryBeads();
     });
   }
@@ -1360,15 +1667,11 @@ function bindEvents() {
     if (!text) return;
     const title = `Cor ad Cor — ${state.liturgy?.celebration_title || state.date} (${state.date})`;
     const sharePayload = `${title}\n\n${text.replace(/#{1,6}\s*/g, "").replace(/\*\*/g, "")}`;
-    try {
-      await navigator.clipboard.writeText(sharePayload);
-      shareBtn.textContent = "Copied to Share ✓";
-      setTimeout(() => {
-        shareBtn.textContent = "Share";
-      }, 2000);
-    } catch {
-      alert("Could not copy automatically. Please copy the reflection text directly.");
-    }
+    await shareText(title, sharePayload);
+    shareBtn.textContent = "Shared ✓";
+    setTimeout(() => {
+      shareBtn.textContent = "Share";
+    }, 2000);
   });
 
   document.body.addEventListener("click", (e) => {
@@ -1392,6 +1695,28 @@ function bindEvents() {
       state.calendarYear = year;
       state.calendarMonth = month;
       loadCalendarMonth();
+    });
+  }
+
+  if (els.saintsSearchForm) {
+    els.saintsSearchForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      searchSaints(els.saintsSearchInput?.value || "");
+    });
+  }
+
+  if (els.btnToggleCccPlan) {
+    els.btnToggleCccPlan.addEventListener("click", toggleCccPlan);
+  }
+  if (els.btnCccPlanToday) {
+    els.btnCccPlanToday.addEventListener("click", () => {
+      const today = new Date().toISOString().slice(0, 10);
+      state.date = today;
+      if (els.dateInput) els.dateInput.value = today;
+      const [year, month] = today.split("-").map(Number);
+      state.calendarYear = year;
+      state.calendarMonth = month;
+      loadLiturgyContext();
     });
   }
 
@@ -1437,7 +1762,7 @@ function bindEvents() {
           await loadSeasonMemory();
         }
       } catch {
-        alert("Invalid journal backup JSON file.");
+        showToast("Invalid journal backup JSON file.", "error");
       } finally {
         els.journalImportInput.value = "";
       }
@@ -1459,7 +1784,7 @@ function bindEvents() {
           await loadBookmarks();
         }
       } catch {
-        alert("Invalid bookmarks backup JSON file.");
+        showToast("Invalid bookmarks backup JSON file.", "error");
       } finally {
         els.bookmarksImportInput.value = "";
       }
@@ -1492,7 +1817,7 @@ async function handleAudioClick(event) {
 
   if (action === "speak") {
     if (!("speechSynthesis" in window)) {
-      alert("Browser speech synthesis is not supported here. Try Download MP3 instead.");
+      showToast("Browser speech synthesis is not supported here. Try Download MP3 instead.", "error");
       return;
     }
     if (state.speakingTarget === target && window.speechSynthesis.speaking) {
@@ -1553,7 +1878,7 @@ async function handleAudioClick(event) {
       link.download = `cor_ad_cor_${target}_${state.date}.mp3`;
       link.click();
     } catch (err) {
-      alert(err.message);
+      showToast(err.message, "error");
     } finally {
       btn.disabled = false;
       btn.textContent = prevLabel;
@@ -1577,12 +1902,13 @@ function renderSeasonGuide(guide) {
   }
 }
 
-async function loadBookmarks() {
+async function loadBookmarks(search) {
   if (!els.bookmarksList) return;
+  const query = search === undefined ? (els.bookmarksSearchInput?.value || "").trim() : search;
   try {
-    const res = await fetch("/api/v1/bookmarks");
-    if (!res.ok) return;
-    const data = await res.json();
+    const params = new URLSearchParams();
+    if (query) params.set("q", query);
+    const data = await cachedJson(`/api/v1/bookmarks${params.toString() ? `?${params}` : ""}`);
     const list = data.bookmarks || [];
     if (els.bookmarksTitle) {
       els.bookmarksTitle.textContent = `Saved Reflections (${list.length})`;
@@ -1665,7 +1991,8 @@ async function loadPrayers() {
   if (!els.prayersList) return;
   try {
     const data = await cachedJson("/api/v1/prayers");
-    els.prayersList.innerHTML = (data.prayers || [])
+    state.prayers = data.prayers || [];
+    els.prayersList.innerHTML = state.prayers
       .map(
         (p) => `
         <details class="reading-item">
@@ -1677,10 +2004,32 @@ async function loadPrayers() {
             <div style="font-family:var(--font-sans); font-size:0.78rem; color:var(--text-muted); margin-bottom:0.4rem;">
               ${escapeHtml(p.attribution)}
             </div>
-            ${escapeHtml(p.text)}
+            <div id="prayer-text-${escapeHtml(p.slug)}">${escapeHtml(p.text)}</div>
+            ${
+              p.latin_text
+                ? `<button type="button" class="btn-ghost prayer-latin-toggle" data-slug="${escapeHtml(p.slug)}" style="margin-top:0.5rem;">Show Latin</button>`
+                : ""
+            }
           </div>
         </details>
       `
+      )
+      .join("");
+  } catch {
+    // Non-blocking
+  }
+}
+
+async function loadBibleBooks() {
+  if (!els.bibleBookSelect) return;
+  try {
+    const data = await cachedJson("/api/v1/bible/books");
+    els.bibleBookSelect.innerHTML = (data.books || [])
+      .map(
+        (b) =>
+          `<option value="${escapeHtml(b.name)}">${escapeHtml(b.name)} (${
+            b.testament === "Old Testament" ? "OT" : "NT"
+          })</option>`
       )
       .join("");
   } catch {
@@ -1699,9 +2048,12 @@ async function lookupScripture(reference) {
   try {
     const params = new URLSearchParams({ reference: ref, offline: String(state.offline) });
     const data = await cachedJson(`/api/v1/bible/passage?${params}`);
+    state.lastScripture = data;
     const paragraphs = String(data.text || "")
-      .split(/\n{2,}/)
-      .map((p) => `<p style="margin:0 0 0.55rem;">${escapeHtml(p.trim())}</p>`)
+      .split(/\n+/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => `<p style="margin:0 0 0.45rem;">${escapeHtml(line)}</p>`)
       .join("");
     els.scriptureResult.innerHTML = `
       <div class="ccc-item">
@@ -1712,6 +2064,12 @@ async function lookupScripture(reference) {
           </span>
         </div>
         <div class="reading-text" style="font-family:var(--font-serif);">${paragraphs}</div>
+        <div class="action-row" style="margin-top:0.6rem;">
+          <button type="button" class="btn-audio" data-scripture-action="listen">Listen</button>
+          <button type="button" class="btn-audio" data-scripture-action="copy">Copy</button>
+          <button type="button" class="btn-audio" data-scripture-action="share">Share</button>
+          <button type="button" class="btn-audio" data-scripture-action="save">Save</button>
+        </div>
       </div>
     `;
   } catch (err) {
@@ -1961,6 +2319,153 @@ async function loadNovenas() {
   }
 }
 
+async function loadCccPlan() {
+  if (!els.cccPlanSummary) return;
+  try {
+    const data = await cachedJson(`/api/v1/ccc/plan?date=${encodeURIComponent(state.date)}`);
+    renderCccPlan(data);
+  } catch {
+    els.cccPlanSummary.textContent =
+      "The Catechism reading plan is unavailable offline until it has been loaded once.";
+  }
+}
+
+function renderCccPlan(day) {
+  state.cccPlan = day;
+  if (els.cccPlanProgressLabel) {
+    els.cccPlanProgressLabel.textContent = `${day.completed_days} / ${day.total_days} days`;
+  }
+  if (els.cccPlanProgressBar) {
+    els.cccPlanProgressBar.style.width = `${day.percent_complete}%`;
+  }
+  if (els.cccPlanSummary) {
+    els.cccPlanSummary.textContent = `Day ${day.day_number} of ${day.total_days} — CCC §${day.start_paragraph}–${day.end_paragraph}${day.completed ? " • completed" : ""}`;
+  }
+  if (els.btnToggleCccPlan) {
+    els.btnToggleCccPlan.textContent = day.completed ? "Mark Incomplete" : "Mark Today Complete";
+  }
+  if (els.cccPlanList) {
+    els.cccPlanList.innerHTML =
+      (day.paragraphs || [])
+        .map(
+          (p) => `
+        <details class="reading-item">
+          <summary>
+            <span>${escapeHtml(p.citation)}</span>
+            <span class="reading-citation">${escapeHtml(p.section)}</span>
+          </summary>
+          <div class="reading-text">${escapeHtml(p.text)}</div>
+        </details>
+      `
+        )
+        .join("") ||
+      `<p class="muted-placeholder">No Catechism paragraphs indexed for this range.</p>`;
+  }
+}
+
+async function toggleCccPlan() {
+  if (!state.cccPlan) return;
+  try {
+    const res = await fetch("/api/v1/ccc/plan", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date: state.date, completed: !state.cccPlan.completed }),
+    });
+    if (res.ok) {
+      renderCccPlan(await res.json());
+    }
+  } catch {
+    showToast("Could not update the reading plan while offline.", "error");
+  }
+}
+
+async function searchSaints(query) {
+  if (!els.saintsSearchResults) return;
+  const q = (query || "").trim();
+  if (q.length < 2) {
+    els.saintsSearchInput?.focus();
+    return;
+  }
+  els.saintsSearchResults.innerHTML = `<p class="muted-placeholder">Searching the liturgical year for "${escapeHtml(q)}"...</p>`;
+  try {
+    const params = new URLSearchParams({ q, offline: String(state.offline) });
+    const data = await cachedJson(`/api/v1/saints/search?${params}`);
+    const results = data.results || [];
+    if (results.length === 0) {
+      els.saintsSearchResults.innerHTML = `<p class="muted-placeholder">No celebrations matched "${escapeHtml(q)}" in ${data.year}.</p>`;
+      return;
+    }
+    els.saintsSearchResults.innerHTML = results
+      .map(
+        (r) => `
+        <button type="button" class="calendar-row" data-cal-date="${escapeHtml(r.date)}">
+          <span class="liturgy-dot" data-colour="${escapeHtml(r.colour || "green")}"></span>
+          <span class="calendar-date-label">${escapeHtml(String(r.date).slice(5))}</span>
+          <span style="flex:1;">${escapeHtml(r.title)}</span>
+          <span class="reading-citation">${escapeHtml(r.rank)}</span>
+        </button>
+      `
+      )
+      .join("");
+  } catch {
+    els.saintsSearchResults.innerHTML = `<p class="muted-placeholder">Saint search is unavailable offline until this year has been loaded once.</p>`;
+  }
+}
+
+async function loadLitanies() {
+  if (!els.litaniesList) return;
+  try {
+    const data = await cachedJson("/api/v1/litanies");
+    els.litaniesList.innerHTML = (data.litanies || [])
+      .map(
+        (litany) => `
+        <details class="reading-item">
+          <summary>
+            <span>${escapeHtml(litany.title)}</span>
+            <span class="reading-citation">litany</span>
+          </summary>
+          <div class="reading-text">
+            <p style="margin:0 0 0.5rem; font-style:italic; color:var(--text-muted);">${escapeHtml(litany.description)}</p>
+            ${(litany.opening || [])
+              .map((line) => `<p style="margin:0 0 0.35rem;">${escapeHtml(line)}</p>`)
+              .join("")}
+            ${(litany.invocations || [])
+              .map(
+                (line) =>
+                  `<p style="margin:0 0 0.35rem;">${escapeHtml(line)}${
+                    litany.response ? ` <em>${escapeHtml(litany.response)}</em>` : ""
+                  }</p>`
+              )
+              .join("")}
+            ${
+              litany.closing
+                ? `<p style="margin-top:0.6rem; font-style:italic;">${escapeHtml(litany.closing)}</p>`
+                : ""
+            }
+          </div>
+        </details>
+      `
+      )
+      .join("");
+  } catch {
+    // Non-blocking
+  }
+}
+
+function rosaryPrayerForState() {
+  if (state.rosaryBead === 0) {
+    return { title: `Decade ${state.rosaryDecade} of 5 — Our Father`, text: ROSARY_PRAYERS.ourFather };
+  }
+  if (state.rosaryBead <= 10) {
+    return { title: `Hail Mary ${state.rosaryBead} of 10`, text: ROSARY_PRAYERS.hailMary };
+  }
+  return { title: "Glory Be & Fatima Prayer", text: `${ROSARY_PRAYERS.gloryBe}\n\n${ROSARY_PRAYERS.fatima}` };
+}
+
+function persistRosaryState() {
+  prefs.set("rosary", { decade: state.rosaryDecade, bead: state.rosaryBead });
+}
+
 function renderRosaryBeads() {
   if (!els.beadRow) return;
   els.beadDecadeLabel.textContent = `Decade ${state.rosaryDecade} of 5`;
@@ -1979,6 +2484,11 @@ function renderRosaryBeads() {
     beads.push(`<span class="${cls}${prayed}" title="${i === 0 ? "Our Father" : `Hail Mary ${i}`}"></span>`);
   }
   els.beadRow.innerHTML = beads.join("");
+
+  if (els.rosaryPrayer) {
+    const prayer = rosaryPrayerForState();
+    els.rosaryPrayer.innerHTML = `<strong>${escapeHtml(prayer.title)}</strong><p>${escapeHtml(prayer.text)}</p>`;
+  }
 }
 
 function advanceRosaryBead() {
@@ -1992,11 +2502,30 @@ function advanceRosaryBead() {
     state.rosaryDecade = 1;
     state.rosaryBead = 0;
   }
+  persistRosaryState();
   renderRosaryBeads();
 }
 
+function restoreSession() {
+  const params = new URLSearchParams(window.location.search);
+  const validModes = ["daily", "checkin", "examen", "confession", "lectio"];
+  const validSources = ["readings", "catechism", "devotions", "calendar"];
+  const requestedMode = params.get("tab") || prefs.get("modeTab", "daily");
+  const requestedSource = params.get("source") || prefs.get("sourceTab", "readings");
+  switchTab(validModes.includes(requestedMode) ? requestedMode : "daily");
+  switchSourceTab(validSources.includes(requestedSource) ? requestedSource : "readings");
+
+  const rosaryState = prefs.get("rosary", null);
+  if (rosaryState && Number.isInteger(rosaryState.decade) && Number.isInteger(rosaryState.bead)) {
+    state.rosaryDecade = Math.min(5, Math.max(1, rosaryState.decade));
+    state.rosaryBead = Math.min(11, Math.max(0, rosaryState.bead));
+  }
+}
+
 async function init() {
+  applyPreferences();
   bindEvents();
+  restoreSession();
   renderTimer();
   renderRosaryBeads();
   if ("serviceWorker" in navigator) {
@@ -2012,6 +2541,8 @@ async function init() {
   await loadIntentions();
   await loadNovenaTemplates();
   await loadNovenas();
+  await loadBibleBooks();
+  await loadLitanies();
 }
 
 init();

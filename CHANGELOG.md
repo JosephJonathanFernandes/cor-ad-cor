@@ -4,6 +4,45 @@ All notable changes to Cor ad Cor are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.10.0] - 2026-12-15
+
+### Added
+
+- **Catechism in a Year**: `GET/PUT /api/v1/ccc/plan` splits all 2,865 CCC paragraphs
+  into one contiguous range per day, with per-year progress stored locally and a
+  progress card in the Catechism tab.
+- **Saints & Feasts search**: `GET /api/v1/saints/search` scans all twelve months of
+  cached liturgical calendar data for a name, with a search box in the Calendar tab.
+- **Litany treasury**: `GET /api/v1/litanies` and `/api/v1/litanies/{slug}` with the
+  Litany of Loreto and the Litany of Humility, rendered in the Devotions tab.
+- Scripture passages can now be saved directly to the bookmark treasury from the
+  Bible lookup card.
+
+## [0.9.0] - 2026-12-12
+
+### Added
+
+- **UI/UX overhaul**: a Settings panel with persisted theme, text-size scaling, reduced
+  motion, and a PWA install prompt; toast notifications instead of blocking `alert()`
+  dialogs; keyboard-navigable tabs with roving focus; visible focus rings; a dedicated
+  mobile layout; and PWA app shortcuts.
+- **Guided Rosary**: the bead tracker now displays the prayer for the current bead
+  (Our Father, Hail Mary, Glory Be & Fatima) and remembers your place.
+- **Bible chapter browser**: pick any of the 73 books and a chapter to read, and common
+  book abbreviations (`Jn`, `1 Cor`, `Ps`, `Tob`...) now expand automatically.
+- **Expanded prayer treasury with Latin**: core prayers (Our Father, Hail Mary, Glory Be,
+  Apostles' Creed, Salve Regina, Guardian Angel, grace before/after meals, St. Michael)
+  plus a Latin/English toggle in the UI.
+- **Search across saved reflections and bookmarks**, and a one-click full local backup
+  (`GET /api/v1/data/export`) covering journal, bookmarks, intentions, and novenas.
+- `robots.txt` and a version bump surfaced in `/health`.
+
+### Fixed
+
+- WCAG AA contrast for primary buttons in the dark theme, and an accessible-name
+  mismatch on the theme toggle. Lighthouse is now 100/100/100 (accessibility,
+  best practices, SEO).
+
 ## [0.8.0] - 2026-12-12
 
 ### Added

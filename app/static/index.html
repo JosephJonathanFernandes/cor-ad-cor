@@ -52,9 +52,39 @@
           Hour Prayer
         </button>
 
-        <button type="button" class="btn-ghost" id="theme-toggle" aria-label="Toggle evening mode">
+        <button type="button" class="btn-ghost" id="theme-toggle" title="Toggle Evening Vigil / Morning Light">
           Evening Vigil
         </button>
+
+        <div class="settings-wrap">
+          <button type="button" class="btn-ghost" id="btn-settings" aria-expanded="false" aria-controls="settings-panel">
+            Settings
+          </button>
+          <div class="settings-panel" id="settings-panel" hidden>
+            <div class="settings-row">
+              <span class="settings-label">Text size</span>
+              <div class="action-row">
+                <button type="button" class="chip-btn font-scale-btn" data-font-scale="small">A&minus;</button>
+                <button type="button" class="chip-btn font-scale-btn active" data-font-scale="normal">A</button>
+                <button type="button" class="chip-btn font-scale-btn" data-font-scale="large">A+</button>
+              </div>
+            </div>
+            <div class="settings-row">
+              <span class="settings-label">Motion</span>
+              <label class="control-toggle">
+                <input type="checkbox" id="reduced-motion-toggle" />
+                <span>Reduce motion</span>
+              </label>
+            </div>
+            <div class="settings-row">
+              <span class="settings-label">App</span>
+              <div class="action-row">
+                <button type="button" class="btn-ghost" id="btn-install-app" hidden>Install Cor ad Cor</button>
+                <button type="button" class="btn-ghost" id="btn-reset-prefs">Reset preferences</button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -139,6 +169,11 @@
             <button type="button" class="chip-btn scripture-chip" data-reference="Psalm 23">Psalm 23</button>
             <button type="button" class="chip-btn scripture-chip" data-reference="Matthew 11:28-30">Matthew 11:28-30</button>
           </div>
+          <div class="bible-browser" aria-label="Browse the Bible">
+            <select id="bible-book-select" aria-label="Bible book"></select>
+            <input type="number" id="bible-chapter-input" min="1" max="150" value="1" aria-label="Chapter" />
+            <button type="button" class="btn-secondary" id="btn-open-chapter">Open Chapter</button>
+          </div>
           <div id="scripture-result" class="readings-list">
             <p class="muted-placeholder">
               Enter a reference to read a passage. Each lookup is cached locally, so you can pray it offline later.
@@ -192,6 +227,25 @@
             <p class="muted-placeholder">Loading matched Catechism paragraphs...</p>
           </div>
         </div>
+
+        <div class="panel-card" id="source-ccc-plan" style="margin-top:1.1rem;">
+          <div class="panel-header">
+            <div>
+              <span class="panel-eyebrow">A Year With the Catechism</span>
+              <h2 class="panel-title">Catechism in a Year</h2>
+            </div>
+            <span class="panel-hint" id="ccc-plan-progress-label"></span>
+          </div>
+          <div class="ccc-plan-progress" aria-label="Catechism reading progress">
+            <span id="ccc-plan-progress-bar" style="width:0%"></span>
+          </div>
+          <div id="ccc-plan-summary" class="muted-placeholder">Loading today's reading...</div>
+          <div id="ccc-plan-list" class="readings-list"></div>
+          <div class="action-row" style="margin-top:0.7rem;">
+            <button type="button" class="btn-primary" id="btn-toggle-ccc-plan">Mark Today Complete</button>
+            <button type="button" class="btn-ghost" id="btn-ccc-plan-today">Jump to Today</button>
+          </div>
+        </div>
       </div>
 
       <div class="source-pane" data-source-pane="devotions" hidden>
@@ -212,6 +266,7 @@
               <span id="bead-step-label" class="panel-hint">Our Father (0 / 10 Hail Marys)</span>
             </div>
             <div class="bead-row" id="bead-row"></div>
+            <div class="rosary-prayer" id="rosary-prayer" aria-live="polite"></div>
             <div class="action-row" style="justify-content:space-between; margin-top:0.6rem;">
               <button type="button" class="btn-primary" id="btn-next-bead">Next Bead</button>
               <button type="button" class="btn-ghost" id="btn-reset-beads">Reset Rosary</button>
@@ -306,6 +361,18 @@
           </div>
         </div>
 
+        <div class="panel-card" id="source-litanies" style="margin-top:1.1rem;">
+          <div class="panel-header">
+            <div>
+              <span class="panel-eyebrow">Ancient Petitions</span>
+              <h2 class="panel-title">Litanies</h2>
+            </div>
+          </div>
+          <div id="litanies-list" class="readings-list">
+            <p class="muted-placeholder">Loading litanies...</p>
+          </div>
+        </div>
+
         <div class="panel-card" id="source-prayers" style="margin-top:1.1rem;">
           <div class="panel-header">
             <div>
@@ -332,6 +399,16 @@
               <button type="button" class="btn-ghost" id="calendar-next" aria-label="Next month">&rsaquo;</button>
             </div>
           </div>
+          <form id="saints-search-form" class="ccc-search-bar">
+            <input
+              type="search"
+              id="saints-search-input"
+              placeholder="Find a saint or feast this year (e.g., Agnes, Joseph)..."
+              aria-label="Search saints and feasts"
+            />
+            <button type="submit" class="btn-secondary">Search Year</button>
+          </form>
+          <div id="saints-search-results" class="readings-list"></div>
           <div id="calendar-list" class="calendar-list">
             <p class="muted-placeholder">Loading liturgical month...</p>
           </div>
@@ -617,6 +694,13 @@
                 <h3 class="memory-title" id="memory-summary-title">Season Memory (0 saved reflections)</h3>
               </div>
               <div class="action-row">
+                <input
+                  type="search"
+                  id="memory-search-input"
+                  class="inline-search"
+                  placeholder="Search saved reflections..."
+                  aria-label="Search saved reflections"
+                />
                 <a href="/api/v1/memory/export" class="btn-ghost" download="cor_ad_cor_journal.json" style="text-decoration:none;">
                   Export JSON
                 </a>
@@ -624,6 +708,9 @@
                   Import JSON
                   <input type="file" id="journal-import-input" accept="application/json" hidden />
                 </label>
+                <a href="/api/v1/data/export" class="btn-ghost" download="cor_ad_cor_full_backup.json" style="text-decoration:none;">
+                  Backup Everything
+                </a>
                 <button type="button" id="btn-clear-memory" class="btn-ghost" title="Delete all stored local reflections (e.g., after Confession)">
                   Wipe Memory (Clean Slate)
                 </button>
@@ -699,6 +786,13 @@
                 <h3 class="memory-title" id="bookmarks-title">Saved Reflections (0)</h3>
               </div>
               <div class="action-row">
+                <input
+                  type="search"
+                  id="bookmarks-search-input"
+                  class="inline-search"
+                  placeholder="Search bookmarks..."
+                  aria-label="Search bookmarks"
+                />
                 <a href="/api/v1/bookmarks/export" class="btn-ghost" download="cor_ad_cor_bookmarks.json" style="text-decoration:none;">
                   Export Bookmarks
                 </a>
@@ -795,6 +889,8 @@
       spiritual direction, or the Sacrament of Penance and Reconciliation with a Catholic priest.
     </p>
   </footer>
+
+  <div id="toast-container" class="toast-container" role="status" aria-live="polite"></div>
 
   <script type="module" src="/static/app.js"></script>
 </body>

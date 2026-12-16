@@ -8,6 +8,24 @@
   "display": "standalone",
   "background_color": "#faf7f2",
   "theme_color": "#7c3f1d",
+  "shortcuts": [
+    {
+      "name": "Today's Readings",
+      "url": "/?source=readings"
+    },
+    {
+      "name": "Confession Prep",
+      "url": "/?tab=confession"
+    },
+    {
+      "name": "Rosary & Devotions",
+      "url": "/?source=devotions"
+    },
+    {
+      "name": "Evening Examen",
+      "url": "/?tab=examen"
+    }
+  ],
   "icons": [
     {
       "src": "/static/icon.svg",

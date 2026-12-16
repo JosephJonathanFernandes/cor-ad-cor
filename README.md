@@ -68,6 +68,13 @@ flowchart LR
   - **Days of obligation, fasting & abstinence** (US norms) with calendar badges, plus **month navigation** through the Saints & Feasts browser.
   - **True offline mode:** GET API responses are cached in IndexedDB and served when the network drops, with an offline indicator.
   - **Nine-day Novena Tracker** with four curated templates, once-per-day progress, and completion state (`/api/v1/novenas`).
+- **0.9.0 — UI/UX & Depth:**
+  - **Settings & accessibility:** persisted theme, text-size scaling, reduced motion, install prompt, keyboard-navigable tabs, toasts, mobile layout, and PWA shortcuts.
+  - **Guided Rosary** prayer text with remembered bead progress, a **Bible chapter browser** with book abbreviations, and an **expanded prayer treasury with Latin/English toggle**.
+  - **Searchable journal/bookmarks** and a one-click **full local backup** (`/api/v1/data/export`). Lighthouse: 100 accessibility, 100 best practices, 100 SEO.
+- **0.10.0 — Reading Plan & Search:**
+  - **Catechism in a Year** reading plan covering all 2,865 paragraphs with local progress tracking (`/api/v1/ccc/plan`).
+  - **Saints & Feasts search** across the liturgical year, a **litany treasury** (Loreto, Humility), and one-click saving of Scripture passages to bookmarks.
 
 ## Quickstart
 

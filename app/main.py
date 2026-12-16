@@ -12,16 +12,17 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app import __version__
 from app.config import get_settings
-from app.data_sources.calendar_view import get_liturgical_month
+from app.data_sources.calendar_view import get_liturgical_month, search_liturgical_year
 from app.data_sources.devotions import divine_mercy_chaplet, holy_hour, way_of_the_cross
 from app.data_sources.examination import examination_of_conscience
 from app.data_sources.hours import get_prayer_for_hour
+from app.data_sources.litanies import find_litany, get_litanies
 from app.data_sources.novenas import novena_templates
 from app.data_sources.obligations import obligations_for_month
 from app.data_sources.prayers import list_prayers
@@ -37,6 +38,7 @@ from app.delivery.telegram_bot import TelegramCompanionBot
 from app.llm.router import AllProvidersExhaustedError
 from app.middleware import SecurityAndRateLimitMiddleware
 from app.rag.catechism import CatechismHit
+from app.services.ccc_plan import PLAN_NAME, build_ccc_plan_day
 from app.services.companion import CompanionReply, CompanionService
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -120,6 +122,13 @@ class IntentionUpdateRequest(BaseModel):
 
     status: Literal["open", "answered"] | None = None
     note: str | None = Field(default=None, max_length=1000)
+
+
+class CccPlanUpdateRequest(BaseModel):
+    """Payload for marking one Catechism-in-a-Year day complete or incomplete."""
+
+    date: dt.date | None = None
+    completed: bool = True
 
 
 class NovenaCreateRequest(BaseModel):
@@ -253,6 +262,10 @@ def create_app(
     def get_synthesizer() -> VoiceNoteSynthesizer:
         return application.state.voice_synthesizer
 
+    @application.get("/robots.txt", include_in_schema=False)
+    def robots_txt() -> PlainTextResponse:
+        return PlainTextResponse("User-agent: *\nAllow: /\n")
+
     @application.get("/", include_in_schema=False)
     def serve_index() -> FileResponse:
         index_file = STATIC_DIR / "index.html"
@@ -334,6 +347,18 @@ def create_app(
     def get_eucharistic_holy_hour() -> dict[str, Any]:
         return holy_hour().to_dict()
 
+    @application.get("/api/v1/litanies")
+    def list_litanies() -> dict[str, Any]:
+        litanies = get_litanies()
+        return {"total": len(litanies), "litanies": [litany.to_dict() for litany in litanies]}
+
+    @application.get("/api/v1/litanies/{slug}")
+    def get_litany(slug: str) -> dict[str, Any]:
+        litany = find_litany(slug)
+        if litany is None:
+            raise HTTPException(status_code=404, detail=f"Litany '{slug}' not found.")
+        return litany.to_dict()
+
     @application.get("/api/v1/hours")
     def get_liturgical_hour_prayer(
         hour: int | None = Query(default=None, ge=0, le=23),
@@ -368,6 +393,22 @@ def create_app(
             "check your local diocese for transfers and dispensations."
         )
         return month_view
+
+    @application.get("/api/v1/saints/search")
+    def search_saints(
+        q: str = Query(..., min_length=2, max_length=80),
+        year: int | None = Query(default=None, ge=1970, le=2100),
+        offline: bool = Query(default=False),
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        resolved_year = year or dt.date.today().year
+        results = search_liturgical_year(
+            q,
+            year=resolved_year,
+            cache_dir=service.settings.data_dir / "cache",
+            offline=offline,
+        )
+        return {"query": q, "year": resolved_year, "total": len(results), "results": results}
 
     @application.get("/api/v1/daily")
     def get_daily_briefing(
@@ -605,9 +646,10 @@ def create_app(
     @application.get("/api/v1/memory")
     def get_season_memory(
         season: str | None = Query(default=None),
+        q: str | None = Query(default=None, max_length=200),
         service: CompanionService = Depends(get_service),
     ) -> dict[str, Any]:
-        summary = service.get_memory_summary(season=season)
+        summary = service.get_memory_summary(season=season, query=q)
         return {
             "total_entries": summary.total_entries,
             "season": summary.season,
@@ -668,6 +710,30 @@ def create_app(
             imported += 1
         return {"status": "imported", "imported_entries": imported}
 
+    @application.get("/api/v1/data/export")
+    def export_all_local_data(
+        service: CompanionService = Depends(get_service),
+    ) -> JSONResponse:
+        payload = {
+            "exported_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+            "app_version": __version__,
+            "journal_entries": [
+                asdict(entry) for entry in service.journal.list_entries(limit=1000)
+            ],
+            "bookmarks": [asdict(b) for b in service.journal.list_bookmarks(limit=1000)],
+            "intentions": [
+                asdict(intention) for intention in service.journal.list_intentions(limit=1000)
+            ],
+            "novenas": [
+                {**asdict(novena), "total_days": novena.total_days}
+                for novena in service.journal.list_novenas(limit=1000)
+            ],
+        }
+        return JSONResponse(
+            content=payload,
+            headers={"Content-Disposition": 'attachment; filename="cor_ad_cor_full_backup.json"'},
+        )
+
     @application.delete("/api/v1/memory/{entry_id}")
     def delete_memory_entry(
         entry_id: int,
@@ -725,9 +791,10 @@ def create_app(
 
     @application.get("/api/v1/bookmarks")
     def list_saved_bookmarks(
+        q: str | None = Query(default=None, max_length=200),
         service: CompanionService = Depends(get_service),
     ) -> dict[str, Any]:
-        bookmarks = service.journal.list_bookmarks()
+        bookmarks = service.journal.list_bookmarks(query=q)
         return {
             "total": len(bookmarks),
             "bookmarks": [asdict(b) for b in bookmarks],
@@ -786,6 +853,24 @@ def create_app(
                 demo=payload.demo,
             )
         )
+
+    @application.get("/api/v1/ccc/plan")
+    def get_ccc_reading_plan(
+        date: dt.date | None = Query(default=None),
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        day = build_ccc_plan_day(service.ccc_index, service.journal, date or dt.date.today())
+        return day.to_dict()
+
+    @application.put("/api/v1/ccc/plan")
+    def update_ccc_reading_plan(
+        payload: CccPlanUpdateRequest,
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        target = payload.date or dt.date.today()
+        service.journal.set_plan_day(PLAN_NAME, target.isoformat(), payload.completed)
+        day = build_ccc_plan_day(service.ccc_index, service.journal, target)
+        return day.to_dict()
 
     @application.get("/api/v1/ccc/search")
     def search_ccc(

@@ -219,6 +219,16 @@ class JournalStore:
             )
             conn.execute(
                 """
+                CREATE TABLE IF NOT EXISTS reading_plan_progress (
+                    plan TEXT NOT NULL,
+                    day_key TEXT NOT NULL,
+                    completed_at TEXT NOT NULL,
+                    PRIMARY KEY (plan, day_key)
+                )
+                """
+            )
+            conn.execute(
+                """
                 CREATE TABLE IF NOT EXISTS novenas (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     created_at TEXT NOT NULL,
@@ -289,18 +299,33 @@ class JournalStore:
             ccc_citations=citations,
         )
 
-    def list_entries(self, *, limit: int = 20, season: str | None = None) -> list[JournalEntry]:
-        """Return recent saved entries, optionally filtered by liturgical season."""
-        query = "SELECT * FROM journal_entries"
+    def list_entries(
+        self,
+        *,
+        limit: int = 20,
+        season: str | None = None,
+        query: str | None = None,
+    ) -> list[JournalEntry]:
+        """Return recent saved entries, optionally filtered by season or free-text search."""
+        sql = "SELECT * FROM journal_entries"
+        conditions: list[str] = []
         params: list[object] = []
         if season:
-            query += " WHERE LOWER(season) = LOWER(?)"
+            conditions.append("LOWER(season) = LOWER(?)")
             params.append(season)
-        query += " ORDER BY id DESC LIMIT ?"
+        if query and query.strip():
+            like = f"%{query.strip()}%"
+            conditions.append(
+                "(user_note LIKE ? OR consolation LIKE ? OR desolation LIKE ? OR themes_json LIKE ?)"
+            )
+            params.extend([like, like, like, like])
+        if conditions:
+            sql += " WHERE " + " AND ".join(conditions)
+        sql += " ORDER BY id DESC LIMIT ?"
         params.append(limit)
 
         with self._connection() as conn:
-            rows = conn.execute(query, params).fetchall()
+            rows = conn.execute(sql, params).fetchall()
 
         entries: list[JournalEntry] = []
         for row in rows:
@@ -325,10 +350,11 @@ class JournalStore:
         *,
         season: str | None = None,
         limit: int = 20,
+        query: str | None = None,
     ) -> SeasonMemorySummary:
         """Summarize recurring themes and recent entries for continuity & Confession prep."""
-        entries = self.list_entries(limit=limit, season=season)
-        if not entries and season:
+        entries = self.list_entries(limit=limit, season=season, query=query)
+        if not entries and season and not query:
             # Fall back to all entries if none match the specific season string yet
             entries = self.list_entries(limit=limit, season=None)
 
@@ -403,13 +429,18 @@ class JournalStore:
             ccc_citations=citations,
         )
 
-    def list_bookmarks(self, *, limit: int = 50) -> list[BookmarkEntry]:
-        """Return saved reflections ordered newest first."""
+    def list_bookmarks(self, *, limit: int = 50, query: str | None = None) -> list[BookmarkEntry]:
+        """Return saved reflections ordered newest first, optionally filtered by search text."""
+        sql = "SELECT * FROM bookmarks"
+        params: list[object] = []
+        if query and query.strip():
+            like = f"%{query.strip()}%"
+            sql += " WHERE title LIKE ? OR content LIKE ? OR category LIKE ?"
+            params.extend([like, like, like])
+        sql += " ORDER BY id DESC LIMIT ?"
+        params.append(limit)
         with self._connection() as conn:
-            rows = conn.execute(
-                "SELECT * FROM bookmarks ORDER BY id DESC LIMIT ?",
-                (limit,),
-            ).fetchall()
+            rows = conn.execute(sql, params).fetchall()
         return [
             BookmarkEntry(
                 id=int(row["id"]),
@@ -525,6 +556,51 @@ class JournalStore:
             cursor = conn.execute("DELETE FROM prayer_intentions WHERE id = ?", (intention_id,))
             conn.commit()
             return int(cursor.rowcount or 0) > 0
+
+    def set_plan_day(self, plan: str, day_key: str, completed: bool) -> None:
+        """Record or clear completion of one day in a named reading plan."""
+        with self._connection() as conn:
+            if completed:
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO reading_plan_progress (plan, day_key, completed_at)
+                    VALUES (?, ?, ?)
+                    """,
+                    (plan, day_key, dt.datetime.now(dt.UTC).isoformat(timespec="seconds")),
+                )
+            else:
+                conn.execute(
+                    "DELETE FROM reading_plan_progress WHERE plan = ? AND day_key = ?",
+                    (plan, day_key),
+                )
+            conn.commit()
+
+    def is_plan_day_completed(self, plan: str, day_key: str) -> bool:
+        """Return True when a plan day has already been completed."""
+        with self._connection() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM reading_plan_progress WHERE plan = ? AND day_key = ?",
+                (plan, day_key),
+            ).fetchone()
+        return row is not None
+
+    def count_plan_days(self, plan: str, year_prefix: str = "") -> int:
+        """Count completed plan days, optionally restricted to a year ('2026')."""
+        with self._connection() as conn:
+            if year_prefix:
+                row = conn.execute(
+                    """
+                    SELECT COUNT(*) AS n FROM reading_plan_progress
+                    WHERE plan = ? AND day_key LIKE ?
+                    """,
+                    (plan, f"{year_prefix}-%"),
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    "SELECT COUNT(*) AS n FROM reading_plan_progress WHERE plan = ?",
+                    (plan,),
+                ).fetchone()
+        return int(row["n"]) if row is not None else 0
 
     @staticmethod
     def _row_to_novena(row: sqlite3.Row) -> Novena:

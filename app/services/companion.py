@@ -491,9 +491,13 @@ class CompanionService:
             llm=result,
         )
 
-    def get_memory_summary(self, season: str | None = None) -> SeasonMemorySummary:
+    def get_memory_summary(
+        self,
+        season: str | None = None,
+        query: str | None = None,
+    ) -> SeasonMemorySummary:
         """Return aggregated season continuity themes and recent opt-in entries."""
-        return self.journal.season_summary(season=season)
+        return self.journal.season_summary(season=season, query=query)
 
     def export_memory_entries(self, limit: int = 500):
         """Return all saved journal entries for user-owned JSON export."""

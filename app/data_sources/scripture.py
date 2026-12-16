@@ -153,9 +153,78 @@ def canon_summary() -> dict[str, Any]:
     }
 
 
+_REFERENCE_SPLIT_RE = re.compile(r"^((?:[1-3]\s*)?[A-Za-z][A-Za-z0-9.\s]*?)\s+(\d.*)$")
+
+# Irregular abbreviations that are not simple prefixes of the canonical name.
+_IRREGULAR_ALIASES: dict[str, str] = {
+    "jn": "John",
+    "mt": "Matthew",
+    "mk": "Mark",
+    "lk": "Luke",
+    "ps": "Psalms",
+    "psalm": "Psalms",
+    "gn": "Genesis",
+    "dt": "Deuteronomy",
+    "1sm": "1 Samuel",
+    "2sm": "2 Samuel",
+    "1kg": "1 Kings",
+    "2kg": "2 Kings",
+    "1chr": "1 Chronicles",
+    "2chr": "2 Chronicles",
+    "1cor": "1 Corinthians",
+    "2cor": "2 Corinthians",
+    "1thess": "1 Thessalonians",
+    "2thess": "2 Thessalonians",
+    "1tim": "1 Timothy",
+    "2tim": "2 Timothy",
+    "1pet": "1 Peter",
+    "2pet": "2 Peter",
+    "1jn": "1 John",
+    "2jn": "2 John",
+    "3jn": "3 John",
+    "rev": "Revelation",
+    "apoc": "Revelation",
+    "eccl": "Ecclesiastes",
+    "sir": "Sirach",
+    "ecclus": "Sirach",
+    "is": "Isaiah",
+    "jer": "Jeremiah",
+    "ez": "Ezekiel",
+    "hos": "Hosea",
+    "zeph": "Zephaniah",
+    "zech": "Zechariah",
+    "philm": "Philemon",
+}
+
+
+def _normalize_book_key(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+def expand_book_abbreviation(reference: str) -> str:
+    """Expand a common book abbreviation ('Jn 3:16', '1 Cor 13') into its canonical name."""
+    match = _REFERENCE_SPLIT_RE.match(reference.strip())
+    if not match:
+        return reference
+    book_part, rest = match.group(1).strip(), match.group(2)
+    key = _normalize_book_key(book_part)
+    if not key:
+        return reference
+
+    canonical = _IRREGULAR_ALIASES.get(key)
+    if canonical is None:
+        matches = [book.name for book in canon_books() if _normalize_book_key(book.name).startswith(key)]
+        if len(matches) == 1:
+            canonical = matches[0]
+    if canonical is None:
+        return reference
+    return f"{canonical} {rest}"
+
+
 def normalize_reference(reference: str) -> str:
-    """Collapse whitespace and validate a user-supplied Scripture reference."""
+    """Collapse whitespace, expand book abbreviations, and validate a Scripture reference."""
     cleaned = re.sub(r"\s+", " ", reference or "").strip()
+    cleaned = expand_book_abbreviation(cleaned)
     if (
         len(cleaned) < 3
         or len(cleaned) > 120
