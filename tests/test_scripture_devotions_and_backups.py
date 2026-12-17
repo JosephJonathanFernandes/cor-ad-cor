@@ -148,6 +148,55 @@ def test_journal_and_bookmark_search(tmp_path: Path) -> None:
     assert store.list_bookmarks(query="nothing-matches") == []
 
 
+def test_full_backup_restore_roundtrip(tmp_path: Path) -> None:
+    source = _make_service(tmp_path / "source")
+    source.journal.add_entry(
+        liturgical_date="2026-12-17",
+        season="Advent",
+        entry_type="checkin",
+        user_note="A reflection to restore.",
+    )
+    source.journal.add_bookmark(
+        liturgical_date="2026-12-17",
+        category="daily",
+        title="Advent hope",
+        content="Wait in hope.",
+    )
+    source.journal.add_intention(text="For peace")
+    source.journal.add_novena(
+        title="Holy Spirit",
+        prayer="Come, Holy Spirit.",
+        daily_intentions=["For charity"],
+        started_on="2026-12-01",
+        days_completed=2,
+    )
+
+    with TestClient(create_app(service_override=source, rate_limit_per_minute=0)) as client:
+        payload = client.get("/api/v1/data/export").json()
+
+    target = _make_service(tmp_path / "target")
+    with TestClient(create_app(service_override=target, rate_limit_per_minute=0)) as client:
+        restored = client.post("/api/v1/data/import", json=payload)
+        assert restored.status_code == 200
+        assert restored.json()["imported"] == {
+            "journal_entries": 1,
+            "bookmarks": 1,
+            "intentions": 1,
+            "novenas": 1,
+        }
+
+        again = client.post("/api/v1/data/import", json=payload)
+        assert again.json()["imported"] == {
+            "journal_entries": 0,
+            "bookmarks": 0,
+            "intentions": 0,
+            "novenas": 0,
+        }
+
+        novenas = client.get("/api/v1/novenas").json()["novenas"]
+        assert novenas[0]["days_completed"] == 2
+
+
 def test_full_data_export_endpoint(tmp_path: Path) -> None:
     service = _make_service(tmp_path)
     service.journal.add_entry(

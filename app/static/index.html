@@ -553,6 +553,9 @@
               <button type="button" class="btn-audio btn-share" data-share-target="daily">
                 Share
               </button>
+              <button type="button" class="btn-audio btn-quote-card" data-quote-target="daily">
+                Quote Card
+              </button>
             </div>
           </div>
           <audio id="daily-audio-player" class="voice-audio-player" controls hidden></audio>
@@ -764,6 +767,10 @@
                 <a href="/api/v1/data/export" class="btn-ghost" download="cor_ad_cor_full_backup.json" style="text-decoration:none;">
                   Backup Everything
                 </a>
+                <label class="btn-ghost" style="cursor:pointer;">
+                  Restore Backup
+                  <input type="file" id="full-backup-input" accept="application/json" hidden />
+                </label>
                 <button type="button" id="btn-clear-memory" class="btn-ghost" title="Delete all stored local reflections (e.g., after Confession)">
                   Wipe Memory (Clean Slate)
                 </button>
@@ -796,6 +803,22 @@
               <summary><span>In the Confessional: step by step</span></summary>
               <div class="reading-text" id="confessional-guide"></div>
             </details>
+          </div>
+
+          <div class="panel-card" id="confession-walkthrough" style="margin-bottom:1.2rem;">
+            <div class="panel-header">
+              <div>
+                <span class="panel-eyebrow">Step by Step</span>
+                <h2 class="panel-title">Walk Through Confession</h2>
+              </div>
+              <span class="panel-hint" id="walkthrough-progress">Step 1 of 5</span>
+            </div>
+            <h3 class="memory-title" id="walkthrough-title">1. Prepare</h3>
+            <div id="walkthrough-body" class="walkthrough-body"></div>
+            <div class="action-row" style="margin-top:0.8rem;">
+              <button type="button" class="btn-ghost" id="walkthrough-back" disabled>Back</button>
+              <button type="button" class="btn-primary" id="walkthrough-next">Next</button>
+            </div>
           </div>
 
           <form id="confession-form" class="checkin-form">
@@ -906,6 +929,9 @@
               </button>
               <button type="button" class="btn-audio btn-share" data-share-target="lectio">
                 Share
+              </button>
+              <button type="button" class="btn-audio btn-quote-card" data-quote-target="lectio">
+                Quote Card
               </button>
             </div>
           </div>

@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import re
+import uuid
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -200,12 +201,21 @@ def load_cached_day(cache_dir: Path, target_date: dt.date) -> LiturgicalDay | No
 
 
 def save_cached_day(cache_dir: Path, day: LiturgicalDay) -> None:
-    """Persist a LiturgicalDay JSON snapshot atomically so a crash cannot leave a partial file."""
+    """Persist a LiturgicalDay snapshot atomically.
+
+    A unique temp file avoids collisions between concurrent requests, and a failed
+    cache write is logged rather than failing the whole reading request.
+    """
     cache_dir.mkdir(parents=True, exist_ok=True)
     path = cache_dir / f"{day.date}.json"
-    tmp_path = path.with_suffix(".json.tmp")
-    tmp_path.write_text(day.model_dump_json(indent=2), encoding="utf-8")
-    os.replace(tmp_path, path)
+    tmp_path = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        tmp_path.write_text(day.model_dump_json(indent=2), encoding="utf-8")
+        os.replace(tmp_path, path)
+    except OSError as exc:
+        logger.warning("Could not write liturgical cache %s: %s", path, exc)
+    finally:
+        tmp_path.unlink(missing_ok=True)
 
 
 _LITURGICAL_PREFIX_RE = re.compile(

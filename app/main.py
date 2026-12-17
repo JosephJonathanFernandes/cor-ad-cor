@@ -799,6 +799,135 @@ def create_app(
             headers={"Content-Disposition": 'attachment; filename="cor_ad_cor_full_backup.json"'},
         )
 
+    @application.post("/api/v1/data/import")
+    def import_all_local_data(
+        payload: dict[str, Any],
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        sections = {
+            "journal_entries": payload.get("journal_entries") or [],
+            "bookmarks": payload.get("bookmarks") or [],
+            "intentions": payload.get("intentions") or [],
+            "novenas": payload.get("novenas") or [],
+        }
+        for name, value in sections.items():
+            if not isinstance(value, list):
+                raise HTTPException(status_code=422, detail=f"'{name}' must be a list.")
+
+        imported = dict.fromkeys(sections, 0)
+
+        existing_entries = {
+            (e.liturgical_date, e.entry_type, e.user_note, e.consolation, e.desolation)
+            for e in service.journal.list_entries(limit=1000)
+        }
+        for item in sections["journal_entries"][:1000]:
+            if not isinstance(item, dict):
+                continue
+            raw_type = str(item.get("entry_type") or "checkin")
+            entry_type: Literal["checkin", "examen"] = (
+                "examen" if raw_type == "examen" else "checkin"
+            )
+            key = (
+                str(item.get("liturgical_date") or dt.date.today().isoformat()),
+                entry_type,
+                str(item.get("user_note") or ""),
+                str(item.get("consolation") or ""),
+                str(item.get("desolation") or ""),
+            )
+            if key in existing_entries:
+                continue
+            service.journal.add_entry(
+                liturgical_date=key[0],
+                season=str(item.get("season") or "Ordinary Time"),
+                entry_type=key[1],
+                user_note=key[2],
+                consolation=key[3],
+                desolation=key[4],
+                ccc_citations=[
+                    str(c) for c in (item.get("ccc_citations") or []) if str(c).strip()
+                ],
+            )
+            existing_entries.add(key)
+            imported["journal_entries"] += 1
+
+        existing_bookmarks = {
+            (b.liturgical_date, b.title, b.content)
+            for b in service.journal.list_bookmarks(limit=1000)
+        }
+        for item in sections["bookmarks"][:1000]:
+            if not isinstance(item, dict):
+                continue
+            title = str(item.get("title") or "").strip()
+            content = str(item.get("content") or "").strip()
+            bookmark_key = (
+                str(item.get("liturgical_date") or dt.date.today().isoformat()),
+                title,
+                content,
+            )
+            if not title or not content or bookmark_key in existing_bookmarks:
+                continue
+            service.journal.add_bookmark(
+                liturgical_date=bookmark_key[0],
+                category=str(item.get("category") or "reflection")[:40],
+                title=title[:200],
+                content=content[:12000],
+                ccc_citations=[
+                    str(c) for c in (item.get("ccc_citations") or []) if str(c).strip()
+                ],
+            )
+            existing_bookmarks.add(bookmark_key)
+            imported["bookmarks"] += 1
+
+        existing_intentions = {
+            intention.text for intention in service.journal.list_intentions(limit=1000)
+        }
+        for item in sections["intentions"][:1000]:
+            if not isinstance(item, dict):
+                continue
+            text = str(item.get("text") or "").strip()
+            if not text or text in existing_intentions:
+                continue
+            intention = service.journal.add_intention(
+                text=text,
+                note=str(item.get("note") or ""),
+            )
+            if str(item.get("status")) == "answered":
+                service.journal.update_intention(intention.id, status="answered")
+            existing_intentions.add(text)
+            imported["intentions"] += 1
+
+        existing_novenas = {
+            (novena.title, novena.started_on)
+            for novena in service.journal.list_novenas(limit=1000)
+        }
+        for item in sections["novenas"][:1000]:
+            if not isinstance(item, dict):
+                continue
+            title = str(item.get("title") or "").strip()
+            started = str(item.get("started_on") or dt.date.today().isoformat())
+            if not title or (title, started) in existing_novenas:
+                continue
+            try:
+                days_completed = int(item.get("days_completed") or 0)
+            except (TypeError, ValueError):
+                days_completed = 0
+            service.journal.add_novena(
+                title=title,
+                intention=str(item.get("intention") or ""),
+                prayer=str(item.get("prayer") or ""),
+                daily_intentions=[
+                    str(x) for x in (item.get("daily_intentions") or []) if str(x).strip()
+                ],
+                started_on=started,
+                days_completed=days_completed,
+                last_prayed_on=str(item.get("last_prayed_on") or ""),
+                status=str(item.get("status") or "active"),
+            )
+            existing_novenas.add((title, started))
+            imported["novenas"] += 1
+
+        return {"status": "imported", "imported": imported}
+
     @application.patch("/api/v1/memory/{entry_id}")
     def update_memory_entry(
         entry_id: int,

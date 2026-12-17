@@ -4,6 +4,18 @@ All notable changes to Cor ad Cor are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.14.0] - 2026-12-17
+
+### Added
+
+- **Full backup restore**: `POST /api/v1/data/import` merges an exported backup
+  (journal, bookmarks, intentions, novenas) without duplicating existing items, with a
+  "Restore Backup" control in the UI.
+- **Per-verse saving**: individual Bible verses can be sent to the bookmark treasury.
+- **Guided Confession walkthrough**: a five-step flow (Prepare, Examine, Be Sorry,
+  Confess, Give Thanks) in the Confession tab.
+- **Quote-card images**: reflections can be exported as a 1080×1080 PNG for sharing.
+
 ## [0.13.0] - 2026-12-17
 
 ### Added

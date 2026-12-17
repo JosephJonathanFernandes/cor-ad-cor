@@ -1,3 +1,3 @@
 """Cor ad Cor — Catholic Daily Liturgical & Spiritual Companion."""
 
-__version__ = "0.13.0"
+__version__ = "0.14.0"

@@ -760,14 +760,19 @@ class JournalStore:
         prayer: str = "",
         daily_intentions: list[str] | None = None,
         started_on: str | None = None,
+        days_completed: int = 0,
+        last_prayed_on: str = "",
+        status: str = "active",
     ) -> Novena:
-        """Start a nine-day novena and return the stored record."""
+        """Start (or restore) a nine-day novena and return the stored record."""
         cleaned = title.strip()
         if not cleaned:
             raise ValueError("Novena title cannot be empty.")
         now_iso = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
         start = started_on or dt.date.today().isoformat()
         intentions = [str(i).strip() for i in (daily_intentions or []) if str(i).strip()][:9]
+        completed = max(0, min(int(days_completed), 9))
+        resolved_status = "completed" if completed >= 9 else ("active" if status != "active" else status)
         with self._connection() as conn:
             cursor = conn.execute(
                 """
@@ -775,7 +780,7 @@ class JournalStore:
                     created_at, title, intention, prayer, started_on,
                     days_completed, last_prayed_on, status, daily_intentions_json
                 )
-                VALUES (?, ?, ?, ?, ?, 0, '', 'active', ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     now_iso,
@@ -783,6 +788,9 @@ class JournalStore:
                     intention.strip(),
                     prayer.strip(),
                     start,
+                    completed,
+                    last_prayed_on.strip(),
+                    resolved_status,
                     json.dumps(intentions),
                 ),
             )
@@ -795,6 +803,9 @@ class JournalStore:
             intention=intention.strip(),
             prayer=prayer.strip(),
             started_on=start,
+            days_completed=completed,
+            last_prayed_on=last_prayed_on.strip(),
+            status=resolved_status,
             daily_intentions=intentions,
         )
 

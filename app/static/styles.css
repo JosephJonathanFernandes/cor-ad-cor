@@ -907,6 +907,66 @@ button:disabled {
   font-size: 0.83rem;
 }
 
+.scripture-verse {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  padding: 0.3rem 0.4rem;
+  border-radius: 6px;
+  border-left: 3px solid transparent;
+}
+
+.scripture-verse.highlighted {
+  background: rgba(201, 163, 94, 0.22);
+  border-left-color: var(--accent-gold);
+}
+
+.verse-num {
+  min-width: 1.4rem;
+  padding-top: 0.2rem;
+  text-align: right;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--accent-primary);
+}
+
+.verse-text {
+  flex: 1;
+}
+
+.verse-action {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 0.85rem;
+  padding: 0.05rem 0.25rem;
+  border-radius: 4px;
+}
+
+.verse-action:hover {
+  color: var(--accent-primary);
+  background: var(--bg-subtle);
+}
+
+.walkthrough-body {
+  margin-top: 0.6rem;
+  padding: 0.8rem 0.95rem;
+  border-left: 3px solid var(--accent-gold);
+  border-radius: 0 8px 8px 0;
+  background: var(--bg-subtle);
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.walkthrough-body p {
+  margin: 0 0 0.55rem;
+}
+
+.walkthrough-body p:last-child {
+  margin-bottom: 0;
+}
+
 /* Lectio Divina Contemplation Timer */
 .stillness-timer-card {
   margin-top: 1.5rem;

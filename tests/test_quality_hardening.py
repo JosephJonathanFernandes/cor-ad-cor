@@ -166,6 +166,20 @@ def test_cached_liturgical_day_roundtrip_leaves_no_temp_file(tmp_path: Path) -> 
     assert loaded.date == day.date
 
 
+def test_cache_write_failure_is_nonfatal(tmp_path: Path, monkeypatch) -> None:
+    import app.data_sources.liturgy as liturgy
+
+    day = offline_sample_day(dt.date(2026, 1, 2))
+
+    def locked_replace(*args, **kwargs):
+        raise PermissionError("file locked by another process")
+
+    monkeypatch.setattr(liturgy.os, "replace", locked_replace)
+    liturgy.save_cached_day(tmp_path, day)  # must not raise
+
+    assert list(tmp_path.glob("*.tmp")) == []
+
+
 def test_journal_tolerates_corrupt_json_columns(tmp_path: Path) -> None:
     store = JournalStore(tmp_path / "memory.db")
     with store._connection() as conn:

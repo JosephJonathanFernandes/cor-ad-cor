@@ -30,6 +30,8 @@ const state = {
   prayers: [],
   lastScripture: null,
   cccPlan: null,
+  examination: null,
+  walkthroughStep: 0,
 };
 
 const ROSARY_PRAYERS = {
@@ -192,6 +194,12 @@ const els = {
   novenaCustomPrayer: document.getElementById("novena-custom-prayer"),
   rhythmStrip: document.getElementById("rhythm-strip"),
   rhythmTitle: document.getElementById("rhythm-title"),
+  fullBackupInput: document.getElementById("full-backup-input"),
+  walkthroughProgress: document.getElementById("walkthrough-progress"),
+  walkthroughTitle: document.getElementById("walkthrough-title"),
+  walkthroughBody: document.getElementById("walkthrough-body"),
+  walkthroughBack: document.getElementById("walkthrough-back"),
+  walkthroughNext: document.getElementById("walkthrough-next"),
   customPrayerForm: document.getElementById("custom-prayer-form"),
   customPrayerTitle: document.getElementById("custom-prayer-title"),
   customPrayerText: document.getElementById("custom-prayer-text"),
@@ -314,6 +322,78 @@ async function downloadVoiceNote(text, filename) {
   const link = document.createElement("a");
   link.href = url;
   link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight, maxLines) {
+  const words = text.split(/\s+/);
+  let line = "";
+  let lines = 0;
+  for (const word of words) {
+    const candidate = line ? `${line} ${word}` : word;
+    if (ctx.measureText(candidate).width > maxWidth && line) {
+      ctx.fillText(line, x, y);
+      y += lineHeight;
+      lines += 1;
+      line = word;
+      if (lines >= maxLines) return y;
+    } else {
+      line = candidate;
+    }
+  }
+  if (line) {
+    ctx.fillText(line, x, y);
+    y += lineHeight;
+  }
+  return y;
+}
+
+async function downloadQuoteCard(markdownText, dateLabel) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1080;
+  canvas.height = 1080;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  const gradient = ctx.createLinearGradient(0, 0, 0, 1080);
+  gradient.addColorStop(0, "#faf7f2");
+  gradient.addColorStop(1, "#f1e4d3");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 1080, 1080);
+
+  ctx.strokeStyle = "#b08946";
+  ctx.lineWidth = 4;
+  ctx.strokeRect(52, 52, 976, 976);
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#7c3f1d";
+  ctx.font = "700 34px Georgia, serif";
+  ctx.fillText("COR AD COR", 540, 150);
+  ctx.fillStyle = "#a08456";
+  ctx.font = "italic 24px Georgia, serif";
+  ctx.fillText("Heart speaks to heart", 540, 192);
+
+  const excerpt = markdownText
+    .replace(/\[(CCC[^\]]*|[^\]]+)\]/g, "")
+    .replace(/[#*_>`]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 320);
+  ctx.fillStyle = "#1f1c18";
+  ctx.font = "34px Georgia, serif";
+  wrapCanvasText(ctx, excerpt, 540, 320, 800, 54, 10);
+
+  ctx.fillStyle = "#a08456";
+  ctx.font = "22px Georgia, serif";
+  ctx.fillText(dateLabel, 540, 970);
+
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) return;
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `cor_ad_cor_quote_${dateLabel}.png`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
@@ -1531,6 +1611,32 @@ function bindEvents() {
         const row = verseBtn.closest(".scripture-verse");
         const key = row?.dataset.verseKey;
         if (!key) return;
+
+        if (verseBtn.dataset.verseAction === "save") {
+          const verse = (state.lastScripture?.verses || []).find(
+            (item) => `${item.book}|${item.chapter}:${item.verse}` === key
+          );
+          if (!verse) return;
+          const res = await fetch("/api/v1/bookmarks", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              liturgical_date: state.date,
+              category: "scripture",
+              title: `${verse.book} ${verse.chapter}:${verse.verse}`,
+              content: verse.text,
+              ccc_citations: [],
+            }),
+          });
+          if (res.ok) {
+            showToast("Verse saved to your treasury.", "success");
+            await loadBookmarks();
+          } else {
+            showToast("Could not save the verse.", "error");
+          }
+          return;
+        }
+
         const highlights = prefs.get("verseHighlights", {});
         if (highlights[key]) delete highlights[key];
         else highlights[key] = true;
@@ -1884,6 +1990,15 @@ function bindEvents() {
     }, 2000);
   });
 
+  document.body.addEventListener("click", async (e) => {
+    const quoteBtn = e.target.closest(".btn-quote-card");
+    if (!quoteBtn) return;
+    const text = (state.reflections[quoteBtn.dataset.quoteTarget] || "").trim();
+    if (!text) return;
+    await downloadQuoteCard(text, state.date);
+    showToast("Quote card downloaded.", "success");
+  });
+
   document.body.addEventListener("click", (e) => {
     const row = e.target.closest(".calendar-row");
     if (!row || !row.dataset.calDate) return;
@@ -2032,6 +2147,49 @@ function bindEvents() {
       } finally {
         els.bookmarksImportInput.value = "";
       }
+    });
+  }
+
+  if (els.fullBackupInput) {
+    els.fullBackupInput.addEventListener("change", async () => {
+      const file = els.fullBackupInput.files?.[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        const res = await fetch("/api/v1/data/import", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(parsed),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Could not restore the backup.");
+        const counts = data.imported || {};
+        showToast(
+          `Restored ${counts.journal_entries || 0} reflections, ${counts.bookmarks || 0} bookmarks, ` +
+            `${counts.intentions || 0} intentions, ${counts.novenas || 0} novenas.`,
+          "success"
+        );
+        await Promise.all([loadSeasonMemory(), loadBookmarks(), loadIntentions(), loadNovenas()]);
+      } catch (err) {
+        showToast(err.message || "Invalid backup JSON file.", "error");
+      } finally {
+        els.fullBackupInput.value = "";
+      }
+    });
+  }
+
+  if (els.walkthroughNext) {
+    els.walkthroughNext.addEventListener("click", () => {
+      const steps = walkthroughSteps();
+      state.walkthroughStep =
+        state.walkthroughStep >= steps.length - 1 ? 0 : state.walkthroughStep + 1;
+      renderWalkthrough();
+    });
+  }
+  if (els.walkthroughBack) {
+    els.walkthroughBack.addEventListener("click", () => {
+      state.walkthroughStep = Math.max(0, state.walkthroughStep - 1);
+      renderWalkthrough();
     });
   }
 
@@ -2312,6 +2470,9 @@ async function lookupScripture(reference) {
                 <button type="button" class="verse-action" data-verse-action="highlight" aria-label="Highlight verse ${verse.verse}">
                   ${highlighted ? "★" : "☆"}
                 </button>
+                <button type="button" class="verse-action" data-verse-action="save" aria-label="Save verse ${verse.verse}">
+                  &#43;
+                </button>
               </div>`;
           })
           .join("")
@@ -2437,6 +2598,7 @@ async function loadExamination() {
   if (!els.examinationList) return;
   try {
     const data = await cachedJson("/api/v1/confession/examination");
+    state.examination = data;
     if (els.examinationNote) els.examinationNote.textContent = data.pastoral_note || "";
     if (els.examinationHowTo) els.examinationHowTo.textContent = data.how_to || "";
     els.examinationList.innerHTML = (data.commandments || [])
@@ -2468,8 +2630,72 @@ async function loadExamination() {
         .map((step) => `<p style="margin:0 0 0.5rem;">${escapeHtml(step)}</p>`)
         .join("");
     }
+    renderWalkthrough();
   } catch {
     // Non-blocking
+  }
+}
+
+function walkthroughSteps() {
+  const exam = state.examination;
+  const contrition = exam?.act_of_contrition || "O my God, I am heartily sorry for having offended you...";
+  const guide = exam?.confessional_guide || [];
+  const note = exam?.pastoral_note || "";
+  return [
+    {
+      title: "1. Prepare",
+      html: `
+        <p>Find a quiet place and take one slow breath. You are not going to a courtroom; you are going to meet mercy.</p>
+        <p><em>Come, Holy Spirit. Give me light to see myself honestly and courage to bring what I see to Confession.</em></p>
+        <p class="muted-placeholder">When you are ready, move to the examination.</p>
+      `,
+    },
+    {
+      title: "2. Examine",
+      html: `
+        <p>Use the Examination of Conscience above. Read each commandment slowly and notice what stirs.</p>
+        ${note ? `<p class="muted-placeholder">${escapeHtml(note)}</p>` : ""}
+        <p>You do not need a perfect list. Bring the one or two things God is showing you.</p>
+      `,
+    },
+    {
+      title: "3. Be Sorry",
+      html: `
+        <p>Sorrow is not self-hatred. It is turning toward the Father who runs to meet you.</p>
+        <p style="font-family:var(--font-serif);">${escapeHtml(contrition)}</p>
+      `,
+    },
+    {
+      title: "4. Confess",
+      html: `
+        <p>Say it simply. The priest is there to help you, not to trap you.</p>
+        ${guide.map((step) => `<p>${escapeHtml(step)}</p>`).join("")}
+      `,
+    },
+    {
+      title: "5. Give Thanks",
+      html: `
+        <p>Your sins are forgiven. Do your penance, thank God, and let it go.</p>
+        <p><em>Thank you, Father, for your mercy. Help me to begin again in peace.</em></p>
+        <p class="muted-placeholder">Optional: after Confession you can clear your saved reflections with "Wipe Memory" above for a clean slate.</p>
+      `,
+    },
+  ];
+}
+
+function renderWalkthrough() {
+  if (!els.walkthroughBody) return;
+  const steps = walkthroughSteps();
+  const step = Math.min(Math.max(state.walkthroughStep, 0), steps.length - 1);
+  state.walkthroughStep = step;
+  if (els.walkthroughTitle) els.walkthroughTitle.textContent = steps[step].title;
+  if (els.walkthroughProgress) {
+    els.walkthroughProgress.textContent = `Step ${step + 1} of ${steps.length}`;
+  }
+  els.walkthroughBody.innerHTML = steps[step].html;
+  if (els.walkthroughBack) els.walkthroughBack.disabled = step === 0;
+  if (els.walkthroughNext) {
+    els.walkthroughNext.textContent = step === steps.length - 1 ? "Begin Again" : "Next";
   }
 }
 
@@ -2836,6 +3062,7 @@ async function init() {
   restoreSession();
   renderTimer();
   renderRosaryBeads();
+  renderWalkthrough();
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/static/sw.js").catch(() => {});
   }

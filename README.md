@@ -83,6 +83,8 @@ flowchart LR
   - **Custom prayers** saved locally, and **MP3 voice-notes** for any prayer or the current Rosary prayer.
 - **0.13.0 — Editing & Rhythm:**
   - Inline **journal editing**, **readings audio/copy**, **custom novenas**, and a gentle **14-day prayer rhythm** strip (`/api/v1/rhythm`).
+- **0.14.0 — Restore & Share:**
+  - **Full backup restore**, **per-verse saving**, a **five-step guided Confession walkthrough**, and **quote-card PNG export** for reflections.
 
 ## Quickstart
 
