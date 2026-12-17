@@ -184,6 +184,11 @@ const els = {
   btnNextBead: document.getElementById("btn-next-bead"),
   btnResetBeads: document.getElementById("btn-reset-beads"),
   btnListenRosary: document.getElementById("btn-listen-rosary"),
+  btnMp3Rosary: document.getElementById("btn-mp3-rosary"),
+  customPrayerForm: document.getElementById("custom-prayer-form"),
+  customPrayerTitle: document.getElementById("custom-prayer-title"),
+  customPrayerText: document.getElementById("custom-prayer-text"),
+  customPrayersList: document.getElementById("custom-prayers-list"),
   btnHourPrayer: document.getElementById("btn-hour-prayer"),
   hourPrayerDrawer: document.getElementById("hour-prayer-drawer"),
   hourCanticleEyebrow: document.getElementById("hour-canticle-eyebrow"),
@@ -285,6 +290,25 @@ async function shareText(title, text) {
   } catch {
     showToast("Could not share or copy automatically.", "error");
   }
+}
+
+async function downloadVoiceNote(text, filename) {
+  const res = await fetch("/api/v1/audio/voice-note", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || "Could not synthesize the MP3 voice-note.");
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
 function speakText(text, button = null) {
@@ -1540,12 +1564,62 @@ function bindEvents() {
     });
   }
 
+  if (els.customPrayerForm) {
+    els.customPrayerForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const title = (els.customPrayerTitle.value || "").trim();
+      const text = (els.customPrayerText.value || "").trim();
+      if (title.length < 2 || text.length < 2) {
+        showToast("Give the prayer a title and some words.", "error");
+        return;
+      }
+      const res = await fetch("/api/v1/prayers/custom", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, text }),
+      });
+      if (res.ok) {
+        els.customPrayerTitle.value = "";
+        els.customPrayerText.value = "";
+        await loadCustomPrayers();
+        showToast("Prayer saved.", "success");
+      } else {
+        showToast("Could not save the prayer.", "error");
+      }
+    });
+  }
+
+  if (els.customPrayersList) {
+    els.customPrayersList.addEventListener("click", async (event) => {
+      const deleteBtn = event.target.closest(".btn-delete-custom-prayer");
+      if (!deleteBtn) return;
+      await fetch(`/api/v1/prayers/custom/${deleteBtn.dataset.id}`, { method: "DELETE" });
+      await loadCustomPrayers();
+    });
+  }
+
   if (els.prayersList) {
-    els.prayersList.addEventListener("click", (event) => {
-      const listenBtn = event.target.closest("[data-prayer-action='listen']");
-      if (listenBtn) {
-        const prayer = state.prayers.find((p) => p.slug === listenBtn.dataset.slug);
-        if (prayer) speakText(`${prayer.title}. ${prayer.text}`, listenBtn);
+    els.prayersList.addEventListener("click", async (event) => {
+      const actionBtn = event.target.closest("[data-prayer-action]");
+      if (actionBtn) {
+        const prayer = state.prayers.find((p) => p.slug === actionBtn.dataset.slug);
+        if (!prayer) return;
+        if (actionBtn.dataset.prayerAction === "listen") {
+          speakText(`${prayer.title}. ${prayer.text}`, actionBtn);
+        } else if (actionBtn.dataset.prayerAction === "mp3") {
+          actionBtn.disabled = true;
+          try {
+            await downloadVoiceNote(
+              `${prayer.title}. ${prayer.text}`,
+              `cor_ad_cor_${prayer.slug}.mp3`
+            );
+            showToast("MP3 voice-note ready.", "success");
+          } catch (err) {
+            showToast(err.message, "error");
+          } finally {
+            actionBtn.disabled = false;
+          }
+        }
         return;
       }
       const toggle = event.target.closest(".prayer-latin-toggle");
@@ -1687,6 +1761,22 @@ function bindEvents() {
   if (els.btnListenRosary) {
     els.btnListenRosary.addEventListener("click", () => {
       speakText(els.rosaryPrayer?.textContent || "", els.btnListenRosary);
+    });
+  }
+  if (els.btnMp3Rosary) {
+    els.btnMp3Rosary.addEventListener("click", async () => {
+      els.btnMp3Rosary.disabled = true;
+      try {
+        await downloadVoiceNote(
+          els.rosaryPrayer?.textContent || "The Holy Rosary",
+          "cor_ad_cor_rosary.mp3"
+        );
+        showToast("MP3 voice-note ready.", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      } finally {
+        els.btnMp3Rosary.disabled = false;
+      }
     });
   }
   if (els.btnResetBeads) {
@@ -2046,6 +2136,7 @@ async function loadPrayers() {
             <div id="prayer-text-${escapeHtml(p.slug)}">${escapeHtml(p.text)}</div>
             <div class="action-row" style="margin-top:0.5rem;">
               <button type="button" class="btn-ghost" data-prayer-action="listen" data-slug="${escapeHtml(p.slug)}">Listen</button>
+              <button type="button" class="btn-ghost" data-prayer-action="mp3" data-slug="${escapeHtml(p.slug)}">MP3</button>
               ${
                 p.latin_text
                   ? `<button type="button" class="btn-ghost prayer-latin-toggle" data-slug="${escapeHtml(p.slug)}">Show Latin</button>`
@@ -2512,6 +2603,39 @@ async function loadLitanies() {
   }
 }
 
+async function loadCustomPrayers() {
+  if (!els.customPrayersList) return;
+  try {
+    const data = await cachedJson("/api/v1/prayers/custom");
+    const prayers = data.prayers || [];
+    if (prayers.length === 0) {
+      els.customPrayersList.innerHTML = "";
+      return;
+    }
+    els.customPrayersList.innerHTML = prayers
+      .map(
+        (p) => `
+        <details class="reading-item">
+          <summary>
+            <span>${escapeHtml(p.title)}</span>
+            <span class="reading-citation">my prayer</span>
+          </summary>
+          <div class="reading-text">
+            <div>${escapeHtml(p.text)}</div>
+            ${p.latin_text ? `<p style="margin-top:0.4rem; font-style:italic;">${escapeHtml(p.latin_text)}</p>` : ""}
+            <button type="button" class="btn-ghost btn-delete-custom-prayer" data-id="${p.id}" style="margin-top:0.5rem;">
+              Remove
+            </button>
+          </div>
+        </details>
+      `
+      )
+      .join("");
+  } catch {
+    // Non-blocking
+  }
+}
+
 function rosaryPrayerForState() {
   const mystery = state.rosaryMysteries[state.rosaryDecade - 1];
   const mysteryTitle = mystery ? `${mystery.number}. ${mystery.title}` : "";
@@ -2612,6 +2736,7 @@ async function init() {
   await loadNovenas();
   await loadBibleBooks();
   await loadLitanies();
+  await loadCustomPrayers();
 }
 
 init();

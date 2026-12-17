@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import logging
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,10 +10,15 @@ from typing import Any
 
 import httpx
 
+from app.data_sources.calendar_view import search_liturgical_year
+from app.data_sources.devotions import holy_hour, way_of_the_cross
 from app.data_sources.hours import get_prayer_for_hour
+from app.data_sources.litanies import Litany, find_litany, get_litanies
 from app.data_sources.prayers import list_prayers
 from app.data_sources.rosary import get_rosary_for_date
+from app.data_sources.scripture import lookup_passage
 from app.delivery.audio import VoiceNoteSynthesizer
+from app.services.ccc_plan import CccPlanDay, build_ccc_plan_day
 from app.services.companion import CompanionService
 
 logger = logging.getLogger(__name__)
@@ -30,12 +36,80 @@ WELCOME_MESSAGE = (
     "• /angelus — The Angelus (or Regina Caeli in Easter) & Gospel Canticle for this hour\n"
     "• /prayer [morning|evening|trust|confession|eucharist] — Classic Catholic prayers\n"
     "• /ccc <topic> — Search the Catechism of the Catholic Church\n"
+    "• /bible <reference> — Read any Scripture passage (e.g., /bible John 3:16)\n"
+    "• /plan — Today's Catechism-in-a-Year reading\n"
+    "• /stations or /holyhour — Walk the Cross or adore the Blessed Sacrament\n"
+    "• /litany <name> or /novena — Litanies and your active novenas\n"
+    "• /saints <name> — Find a saint or feast in this year's calendar\n"
     "• /intend <who or what> — Save a prayer intention\n"
     "• /intentions — Review your prayer intentions\n"
     "• /wipe — Clear your saved local season memory (Clean Slate)\n\n"
     "Or simply send any honest sentence about what you're carrying today to bring it alongside today's Mass readings.\n\n"
     "(Pastoral boundary: Cor ad Cor is a prayerful companion, not a substitute for therapy or Confession with a priest.)"
 )
+
+
+def format_stations() -> str:
+    """Render the Way of the Cross as plain text for Telegram."""
+    way = way_of_the_cross()
+    lines = [way.title, "", way.opening, ""]
+    for station in way.stations:
+        lines.append(f"{station.number}. {station.title} ({station.scripture})")
+        lines.append(station.meditation)
+        lines.append(f"Prayer: {station.prayer}")
+        lines.append("")
+    lines.append(way.closing)
+    return "\n".join(lines).strip()
+
+
+def format_holy_hour() -> str:
+    """Render the Eucharistic Holy Hour as plain text for Telegram."""
+    hour = holy_hour()
+    lines = [hour.title, "", "OPENING HYMN", hour.opening_hymn, "", hour.exposition_prayer, ""]
+    for meditation in hour.meditations:
+        lines.append(f"• {meditation.title} ({meditation.scripture})")
+        lines.append(meditation.reflection)
+        lines.append("")
+    lines.extend(
+        [
+            "SILENCE",
+            hour.silence_guidance,
+            "",
+            "CLOSING HYMN",
+            hour.closing_hymn,
+            "",
+            hour.benediction_prayer,
+        ]
+    )
+    return "\n".join(lines).strip()
+
+
+def format_litany(litany: Litany) -> str:
+    """Render a litany with its response for Telegram."""
+    lines = [litany.title, "", *litany.opening, ""]
+    for invocation in litany.invocations:
+        lines.append(f"{invocation}{f' {litany.response}.' if litany.response else ''}")
+    if litany.closing:
+        lines.extend(["", litany.closing])
+    return "\n".join(lines).strip()
+
+
+def format_ccc_plan(day: CccPlanDay) -> str:
+    """Render a Catechism-in-a-Year day for Telegram."""
+    status = " • today complete" if day.completed else ""
+    lines = [
+        f"Catechism in a Year — Day {day.day_number} of {day.total_days}",
+        f"CCC §{day.start_paragraph}–{day.end_paragraph}",
+        f"Progress: {day.completed_days}/{day.total_days} days{status}",
+        "",
+    ]
+    for hit in day.paragraphs[:8]:
+        lines.append(f"[{hit.citation}] {hit.section}")
+        lines.append(hit.text)
+        lines.append("")
+    if len(day.paragraphs) > 8:
+        lines.append(f"(+{len(day.paragraphs) - 8} more paragraphs in the app)")
+    return "\n".join(lines).strip()
 
 
 def split_telegram_text(text: str, max_len: int = TELEGRAM_MAX_MESSAGE_LEN) -> list[str]:
@@ -188,8 +262,6 @@ class TelegramCompanionBot:
             return BotAction(chat_id=chat_id, text="\n".join(lines))
 
         if lower.startswith("/angelus"):
-            import datetime as dt
-
             day = self.service.get_day(offline=self.offline)
             hp = get_prayer_for_hour(dt.datetime.now().hour, season=day.season)
             return BotAction(
@@ -220,6 +292,89 @@ class TelegramCompanionBot:
             lines = [f"Catechism matches for '{query}':"]
             for h in hits:
                 lines.append(f"\n[{h.citation}] {h.section}\n{h.text}")
+            return BotAction(chat_id=chat_id, text="\n".join(lines))
+
+        if lower.startswith("/bible"):
+            reference = raw_text[len("/bible") :].strip()
+            if len(reference) < 2:
+                return BotAction(chat_id=chat_id, text="Usage: /bible John 3:16")
+            try:
+                passage = lookup_passage(
+                    reference,
+                    cache_dir=self.service.settings.scripture_cache_dir,
+                    offline=self.offline,
+                )
+            except (ValueError, RuntimeError) as exc:
+                return BotAction(chat_id=chat_id, text=str(exc))
+            return BotAction(
+                chat_id=chat_id,
+                text=f"{passage.reference} ({passage.translation})\n\n{passage.text}",
+            )
+
+        if lower.startswith("/plan"):
+            plan_day = build_ccc_plan_day(
+                self.service.ccc_index,
+                self.service.journal,
+                dt.date.today(),
+            )
+            return BotAction(chat_id=chat_id, text=format_ccc_plan(plan_day))
+
+        if lower.startswith("/stations"):
+            return BotAction(chat_id=chat_id, text=format_stations())
+
+        if lower.startswith("/holyhour"):
+            return BotAction(chat_id=chat_id, text=format_holy_hour())
+
+        if lower.startswith("/saints"):
+            query = raw_text[len("/saints") :].strip()
+            if len(query) < 2:
+                return BotAction(chat_id=chat_id, text="Usage: /saints Agnes")
+            results = search_liturgical_year(
+                query,
+                year=dt.date.today().year,
+                cache_dir=self.service.settings.data_dir / "cache",
+                offline=self.offline,
+            )
+            if not results:
+                return BotAction(
+                    chat_id=chat_id,
+                    text=f"No celebrations matched '{query}' this year.",
+                )
+            lines = [f"Saints & feasts matching '{query}':"]
+            for item in results[:12]:
+                lines.append(f"• {item['date']} — {item['title']} ({item['rank']})")
+            return BotAction(chat_id=chat_id, text="\n".join(lines))
+
+        if lower.startswith("/litany"):
+            slug = raw_text[len("/litany") :].strip()
+            litany = find_litany(slug) if slug else None
+            if litany is None:
+                available = ", ".join(item.slug for item in get_litanies())
+                return BotAction(
+                    chat_id=chat_id,
+                    text=f"Available litanies: {available}\nUsage: /litany loreto",
+                )
+            return BotAction(chat_id=chat_id, text=format_litany(litany))
+
+        if lower.startswith("/novena"):
+            novenas = self.service.journal.list_novenas(status="active", limit=10)
+            if not novenas:
+                return BotAction(
+                    chat_id=chat_id,
+                    text="No active novenas. Start one in the app's Devotions tab.",
+                )
+            lines = ["Active novenas:"]
+            for novena in novenas:
+                focus = (
+                    novena.daily_intentions[novena.days_completed]
+                    if novena.days_completed < len(novena.daily_intentions)
+                    else ""
+                )
+                lines.append(f"\n• {novena.title} — Day {novena.days_completed}/9")
+                if novena.intention:
+                    lines.append(f"  Intention: {novena.intention}")
+                if focus:
+                    lines.append(f"  Today: {focus}")
             return BotAction(chat_id=chat_id, text="\n".join(lines))
 
         if lower.startswith("/intentions"):

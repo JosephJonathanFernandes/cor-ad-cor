@@ -4,6 +4,16 @@ All notable changes to Cor ad Cor are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.12.0] - 2026-12-16
+
+### Added
+
+- **Telegram feature parity**: `/bible`, `/plan`, `/stations`, `/holyhour`, `/saints`,
+  `/litany`, and `/novena` bring the web app's content to the bot.
+- **Custom prayers**: save your own prayers locally (`GET/POST/DELETE /api/v1/prayers/custom`)
+  with a form in the prayer treasury.
+- **MP3 voice-notes for any prayer and the current Rosary prayer**, alongside spoken playback.
+
 ## [0.11.0] - 2026-12-16
 
 ### Added

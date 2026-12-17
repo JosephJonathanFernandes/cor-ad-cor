@@ -111,6 +111,17 @@ class Novena:
 
 
 @dataclass(frozen=True)
+class CustomPrayer:
+    """A prayer written or pasted by the user and kept locally."""
+
+    id: int
+    created_at: str
+    title: str
+    text: str
+    latin_text: str = ""
+
+
+@dataclass(frozen=True)
 class PrayerIntention:
     """A local prayer intention with an open/answered state."""
 
@@ -214,6 +225,17 @@ class JournalStore:
                     status TEXT NOT NULL DEFAULT 'open',
                     note TEXT NOT NULL DEFAULT '',
                     answered_at TEXT NOT NULL DEFAULT ''
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS custom_prayers (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    created_at TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    text TEXT NOT NULL,
+                    latin_text TEXT NOT NULL DEFAULT ''
                 )
                 """
             )
@@ -554,6 +576,62 @@ class JournalStore:
         """Remove a prayer intention by ID."""
         with self._connection() as conn:
             cursor = conn.execute("DELETE FROM prayer_intentions WHERE id = ?", (intention_id,))
+            conn.commit()
+            return int(cursor.rowcount or 0) > 0
+
+    def add_custom_prayer(
+        self,
+        *,
+        title: str,
+        text: str,
+        latin_text: str = "",
+    ) -> CustomPrayer:
+        """Save a user-authored prayer locally."""
+        cleaned_title = title.strip()
+        cleaned_text = text.strip()
+        if not cleaned_title or not cleaned_text:
+            raise ValueError("A custom prayer needs both a title and text.")
+        now_iso = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
+        with self._connection() as conn:
+            cursor = conn.execute(
+                """
+                INSERT INTO custom_prayers (created_at, title, text, latin_text)
+                VALUES (?, ?, ?, ?)
+                """,
+                (now_iso, cleaned_title, cleaned_text, latin_text.strip()),
+            )
+            conn.commit()
+            prayer_id = int(cursor.lastrowid or 0)
+        return CustomPrayer(
+            id=prayer_id,
+            created_at=now_iso,
+            title=cleaned_title,
+            text=cleaned_text,
+            latin_text=latin_text.strip(),
+        )
+
+    def list_custom_prayers(self, *, limit: int = 100) -> list[CustomPrayer]:
+        """Return user-authored prayers, newest first."""
+        with self._connection() as conn:
+            rows = conn.execute(
+                "SELECT * FROM custom_prayers ORDER BY id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [
+            CustomPrayer(
+                id=int(row["id"]),
+                created_at=str(row["created_at"]),
+                title=str(row["title"]),
+                text=str(row["text"]),
+                latin_text=str(row["latin_text"]),
+            )
+            for row in rows
+        ]
+
+    def delete_custom_prayer(self, prayer_id: int) -> bool:
+        """Remove a user-authored prayer by ID."""
+        with self._connection() as conn:
+            cursor = conn.execute("DELETE FROM custom_prayers WHERE id = ?", (prayer_id,))
             conn.commit()
             return int(cursor.rowcount or 0) > 0
 

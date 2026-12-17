@@ -274,6 +274,7 @@
             <div class="action-row" style="justify-content:space-between; margin-top:0.6rem;">
               <button type="button" class="btn-primary" id="btn-next-bead">Next Bead</button>
               <button type="button" class="btn-secondary" id="btn-listen-rosary">Listen</button>
+              <button type="button" class="btn-ghost" id="btn-mp3-rosary">MP3</button>
               <button type="button" class="btn-ghost" id="btn-reset-beads">Reset Rosary</button>
             </div>
           </div>
@@ -388,6 +389,25 @@
           <div id="prayers-list" class="readings-list">
             <p class="muted-placeholder">Loading prayers...</p>
           </div>
+
+          <form id="custom-prayer-form" class="examen-form" style="margin-top:1rem;">
+            <label class="examen-field">
+              <span class="examen-label">Add your own prayer (kept on this device)</span>
+              <input type="text" id="custom-prayer-title" maxlength="120" placeholder="Prayer title" />
+            </label>
+            <label class="examen-field">
+              <textarea
+                id="custom-prayer-text"
+                rows="2"
+                maxlength="4000"
+                placeholder="Write or paste your prayer..."
+              ></textarea>
+            </label>
+            <div class="action-row">
+              <button type="submit" class="btn-secondary">Save Prayer</button>
+            </div>
+          </form>
+          <div id="custom-prayers-list" class="readings-list" style="margin-top:0.7rem;"></div>
         </div>
       </div>
 

@@ -126,6 +126,14 @@ class IntentionUpdateRequest(BaseModel):
     note: str | None = Field(default=None, max_length=1000)
 
 
+class CustomPrayerCreateRequest(BaseModel):
+    """Payload for saving a user-authored prayer."""
+
+    title: str = Field(..., min_length=2, max_length=120)
+    text: str = Field(..., min_length=2, max_length=4000)
+    latin_text: str = Field(default="", max_length=4000)
+
+
 class CccPlanUpdateRequest(BaseModel):
     """Payload for marking one Catechism-in-a-Year day complete or incomplete."""
 
@@ -375,6 +383,37 @@ def create_app(
         if litany is None:
             raise HTTPException(status_code=404, detail=f"Litany '{slug}' not found.")
         return litany.to_dict()
+
+    @application.get("/api/v1/prayers/custom")
+    def list_custom_prayers(
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        prayers = service.journal.list_custom_prayers()
+        return {"total": len(prayers), "prayers": [asdict(prayer) for prayer in prayers]}
+
+    @application.post("/api/v1/prayers/custom")
+    def create_custom_prayer(
+        payload: CustomPrayerCreateRequest,
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        try:
+            prayer = service.journal.add_custom_prayer(
+                title=payload.title,
+                text=payload.text,
+                latin_text=payload.latin_text,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return asdict(prayer)
+
+    @application.delete("/api/v1/prayers/custom/{prayer_id}")
+    def delete_custom_prayer(
+        prayer_id: int,
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        if not service.journal.delete_custom_prayer(prayer_id):
+            raise HTTPException(status_code=404, detail=f"Custom prayer {prayer_id} not found.")
+        return {"status": "deleted", "id": prayer_id}
 
     @application.get("/api/v1/hours")
     def get_liturgical_hour_prayer(
