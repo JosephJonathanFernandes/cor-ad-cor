@@ -143,9 +143,17 @@
               <span class="panel-eyebrow">Lectionary</span>
               <h2 class="panel-title">Today's Mass Readings</h2>
             </div>
-            <button type="button" class="btn-audio" id="btn-listen-readings" title="Listen to today's Mass readings aloud">
-              Listen to Readings
-            </button>
+            <div class="action-row">
+              <button type="button" class="btn-audio" id="btn-listen-readings" title="Listen to today's Mass readings aloud">
+                Listen to Readings
+              </button>
+              <button type="button" class="btn-audio" id="btn-mp3-readings" title="Download today's readings as an MP3 voice-note">
+                MP3
+              </button>
+              <button type="button" class="btn-audio" id="btn-copy-readings" title="Copy today's readings">
+                Copy
+              </button>
+            </div>
           </div>
           <div id="readings-list" class="readings-list">
             <p class="muted-placeholder">Loading readings...</p>
@@ -356,6 +364,13 @@
             <label class="examen-field">
               <span class="examen-label">What are you carrying into these nine days? (optional)</span>
               <input type="text" id="novena-intention" maxlength="1000" placeholder="e.g., For my father's health" />
+            </label>
+            <label class="examen-field">
+              <span class="examen-label">Or create your own</span>
+              <input type="text" id="novena-custom-title" maxlength="120" placeholder="Custom novena title (overrides the template)" />
+            </label>
+            <label class="examen-field">
+              <textarea id="novena-custom-prayer" rows="2" maxlength="4000" placeholder="Prayer to repeat for nine days (optional)"></textarea>
             </label>
             <div class="action-row">
               <button type="submit" class="btn-primary">Begin Novena</button>
@@ -709,6 +724,19 @@
             <p class="companion-subtext">
               View recurring spiritual patterns from your local opt-in reflections across this liturgical season,
               and prepare a non-scrupulous Examination of Conscience before meeting a priest in Confession.
+            </p>
+          </div>
+
+          <div class="memory-dashboard" id="rhythm-dashboard" style="margin-bottom:1.2rem;">
+            <div class="memory-header">
+              <div>
+                <span class="panel-eyebrow">Gentle Rhythm</span>
+                <h3 class="memory-title" id="rhythm-title">Last 14 days</h3>
+              </div>
+            </div>
+            <div class="rhythm-strip" id="rhythm-strip"></div>
+            <p class="panel-hint" style="margin:0.5rem 0 0;">
+              No pressure, no streak to break: a quiet record of days you prayed, kept only on this device.
             </p>
           </div>
 

@@ -349,23 +349,61 @@ class JournalStore:
         with self._connection() as conn:
             rows = conn.execute(sql, params).fetchall()
 
-        entries: list[JournalEntry] = []
-        for row in rows:
-            entries.append(
-                JournalEntry(
-                    id=int(row["id"]),
-                    created_at=str(row["created_at"]),
-                    liturgical_date=str(row["liturgical_date"]),
-                    season=str(row["season"]),
-                    entry_type=row["entry_type"],
-                    user_note=str(row["user_note"]),
-                    consolation=str(row["consolation"]),
-                    desolation=str(row["desolation"]),
-                    themes=_load_json_list(row["themes_json"]),
-                    ccc_citations=_load_json_list(row["ccc_citations_json"]),
-                )
+        return [self._row_to_entry(row) for row in rows]
+
+    @staticmethod
+    def _row_to_entry(row: sqlite3.Row) -> JournalEntry:
+        return JournalEntry(
+            id=int(row["id"]),
+            created_at=str(row["created_at"]),
+            liturgical_date=str(row["liturgical_date"]),
+            season=str(row["season"]),
+            entry_type=row["entry_type"],
+            user_note=str(row["user_note"]),
+            consolation=str(row["consolation"]),
+            desolation=str(row["desolation"]),
+            themes=_load_json_list(row["themes_json"]),
+            ccc_citations=_load_json_list(row["ccc_citations_json"]),
+        )
+
+    def get_entry(self, entry_id: int) -> JournalEntry | None:
+        """Return one saved reflection by ID."""
+        with self._connection() as conn:
+            row = conn.execute(
+                "SELECT * FROM journal_entries WHERE id = ?",
+                (entry_id,),
+            ).fetchone()
+        return self._row_to_entry(row) if row is not None else None
+
+    def update_entry(
+        self,
+        entry_id: int,
+        *,
+        user_note: str | None = None,
+        consolation: str | None = None,
+        desolation: str | None = None,
+    ) -> JournalEntry | None:
+        """Update editable fields of a saved entry and re-tag its themes."""
+        current = self.get_entry(entry_id)
+        if current is None:
+            return None
+
+        note = current.user_note if user_note is None else user_note.strip()
+        cons = current.consolation if consolation is None else consolation.strip()
+        des = current.desolation if desolation is None else desolation.strip()
+        themes = extract_themes(" ".join(part for part in (note, cons, des) if part))
+
+        with self._connection() as conn:
+            conn.execute(
+                """
+                UPDATE journal_entries
+                SET user_note = ?, consolation = ?, desolation = ?, themes_json = ?
+                WHERE id = ?
+                """,
+                (note, cons, des, json.dumps(themes), entry_id),
             )
-        return entries
+            conn.commit()
+        return self.get_entry(entry_id)
 
     def season_summary(
         self,
@@ -661,6 +699,25 @@ class JournalStore:
                 (plan, day_key),
             ).fetchone()
         return row is not None
+
+    def list_plan_days(self, plan: str, since_day_key: str = "") -> list[str]:
+        """Return completed plan day keys on or after `since_day_key`."""
+        with self._connection() as conn:
+            if since_day_key:
+                rows = conn.execute(
+                    """
+                    SELECT day_key FROM reading_plan_progress
+                    WHERE plan = ? AND day_key >= ?
+                    ORDER BY day_key
+                    """,
+                    (plan, since_day_key),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT day_key FROM reading_plan_progress WHERE plan = ? ORDER BY day_key",
+                    (plan,),
+                ).fetchall()
+        return [str(row["day_key"]) for row in rows]
 
     def count_plan_days(self, plan: str, year_prefix: str = "") -> int:
         """Count completed plan days, optionally restricted to a year ('2026')."""

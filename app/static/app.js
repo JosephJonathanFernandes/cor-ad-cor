@@ -26,6 +26,7 @@ const state = {
   calendarMonth: null,
   novenaTemplates: [],
   rosaryMysteries: [],
+  memoryEntries: [],
   prayers: [],
   lastScripture: null,
   cccPlan: null,
@@ -185,6 +186,12 @@ const els = {
   btnResetBeads: document.getElementById("btn-reset-beads"),
   btnListenRosary: document.getElementById("btn-listen-rosary"),
   btnMp3Rosary: document.getElementById("btn-mp3-rosary"),
+  btnMp3Readings: document.getElementById("btn-mp3-readings"),
+  btnCopyReadings: document.getElementById("btn-copy-readings"),
+  novenaCustomTitle: document.getElementById("novena-custom-title"),
+  novenaCustomPrayer: document.getElementById("novena-custom-prayer"),
+  rhythmStrip: document.getElementById("rhythm-strip"),
+  rhythmTitle: document.getElementById("rhythm-title"),
   customPrayerForm: document.getElementById("custom-prayer-form"),
   customPrayerTitle: document.getElementById("custom-prayer-title"),
   customPrayerText: document.getElementById("custom-prayer-text"),
@@ -1103,10 +1110,11 @@ async function loadSeasonMemory(search) {
         .join("");
     }
 
-    if (!data.recent_entries || data.recent_entries.length === 0) {
+    state.memoryEntries = data.recent_entries || [];
+    if (state.memoryEntries.length === 0) {
       els.memoryEntriesList.innerHTML = "";
     } else {
-      els.memoryEntriesList.innerHTML = data.recent_entries
+      els.memoryEntriesList.innerHTML = state.memoryEntries
         .map((e) => {
           const summary =
             e.entry_type === "examen"
@@ -1114,8 +1122,11 @@ async function loadSeasonMemory(search) {
               : `Check-In: ${e.user_note}`;
           return `
             <div class="memory-entry-item">
-              <span>${escapeHtml(summary.slice(0, 120))}</span>
+              <span class="memory-entry-summary">${escapeHtml(summary.slice(0, 120))}</span>
               <span class="memory-entry-meta">${escapeHtml(e.liturgical_date)} &bull; ${escapeHtml(e.entry_type)}</span>
+              <button type="button" class="btn-ghost btn-edit-memory" data-entry-id="${e.id}" title="Edit this saved reflection">
+                Edit
+              </button>
               <button type="button" class="btn-ghost btn-forget-memory" data-entry-id="${e.id}" title="Delete this saved reflection">
                 Forget
               </button>
@@ -1124,6 +1135,30 @@ async function loadSeasonMemory(search) {
         })
         .join("");
     }
+  } catch {
+    // Non-blocking
+  }
+}
+
+async function loadRhythm() {
+  if (!els.rhythmStrip) return;
+  try {
+    const data = await cachedJson("/api/v1/rhythm");
+    if (els.rhythmTitle) {
+      els.rhythmTitle.textContent = `Last ${data.window_days} days — ${data.active_days} with prayer`;
+    }
+    els.rhythmStrip.innerHTML = (data.days || [])
+      .map(
+        (day) => `
+        <span
+          class="rhythm-day ${day.active ? "active" : ""}"
+          title="${escapeHtml(day.date)}${day.sources.length ? ` • ${escapeHtml(day.sources.join(", "))}` : ""}"
+        >
+          <span class="rhythm-dot"></span>
+          <span class="rhythm-label">${escapeHtml(day.weekday.slice(0, 1))}</span>
+        </span>`
+      )
+      .join("");
   } catch {
     // Non-blocking
   }
@@ -1182,6 +1217,7 @@ function switchTab(target) {
   prefs.set("modeTab", target);
   if (target === "confession") {
     loadSeasonMemory();
+    loadRhythm();
   }
 }
 
@@ -1640,6 +1676,46 @@ function bindEvents() {
 
   if (els.memoryEntriesList) {
     els.memoryEntriesList.addEventListener("click", async (e) => {
+      const editBtn = e.target.closest(".btn-edit-memory");
+      if (editBtn) {
+        const entry = state.memoryEntries.find(
+          (item) => String(item.id) === String(editBtn.dataset.entryId)
+        );
+        const item = editBtn.closest(".memory-entry-item");
+        if (!entry || !item || item.querySelector(".memory-edit-input")) return;
+        item.innerHTML = `
+          <input
+            type="text"
+            class="memory-edit-input"
+            maxlength="1500"
+            value="${escapeHtml(entry.user_note)}"
+            aria-label="Edit saved reflection"
+          />
+          <button type="button" class="btn-ghost btn-save-memory" data-entry-id="${entry.id}">Save</button>
+          <button type="button" class="btn-ghost btn-cancel-memory">Cancel</button>
+        `;
+        item.querySelector(".memory-edit-input")?.focus();
+        return;
+      }
+
+      const saveBtn = e.target.closest(".btn-save-memory");
+      if (saveBtn) {
+        const input = saveBtn.closest(".memory-entry-item")?.querySelector(".memory-edit-input");
+        if (!input) return;
+        await fetch(`/api/v1/memory/${saveBtn.dataset.entryId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ user_note: input.value }),
+        });
+        await loadSeasonMemory();
+        return;
+      }
+
+      if (e.target.closest(".btn-cancel-memory")) {
+        await loadSeasonMemory();
+        return;
+      }
+
       const forgetBtn = e.target.closest(".btn-forget-memory");
       if (!forgetBtn) return;
       await fetch(`/api/v1/memory/${forgetBtn.dataset.entryId}`, { method: "DELETE" });
@@ -1672,18 +1748,23 @@ function bindEvents() {
     els.novenaForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       const chosen = state.novenaTemplates.find((t) => t.id === els.novenaTemplate.value);
-      if (!chosen) return;
+      const customTitle = (els.novenaCustomTitle?.value || "").trim();
+      const customPrayer = (els.novenaCustomPrayer?.value || "").trim();
+      const title = customTitle || chosen?.title;
+      if (!title) return;
       await fetch("/api/v1/novenas", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title: chosen.title,
+          title,
           intention: (els.novenaIntention.value || "").trim(),
-          prayer: chosen.prayer,
-          daily_intentions: chosen.daily_intentions || [],
+          prayer: customPrayer || chosen?.prayer || "",
+          daily_intentions: customTitle ? [] : chosen?.daily_intentions || [],
         }),
       });
       els.novenaIntention.value = "";
+      if (els.novenaCustomTitle) els.novenaCustomTitle.value = "";
+      if (els.novenaCustomPrayer) els.novenaCustomPrayer.value = "";
       await loadNovenas();
     });
   }
@@ -1846,6 +1927,40 @@ function bindEvents() {
       state.calendarYear = year;
       state.calendarMonth = month;
       loadLiturgyContext();
+    });
+  }
+
+  const readingsPlainText = () =>
+    (state.liturgy?.readings || [])
+      .map((reading) => `${reading.label}. ${reading.citation}. ${reading.text}`)
+      .join("\n\n");
+
+  if (els.btnCopyReadings) {
+    els.btnCopyReadings.addEventListener("click", async () => {
+      const text = readingsPlainText();
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast("Readings copied.", "success");
+      } catch {
+        showToast("Could not copy the readings.", "error");
+      }
+    });
+  }
+
+  if (els.btnMp3Readings) {
+    els.btnMp3Readings.addEventListener("click", async () => {
+      const text = readingsPlainText();
+      if (!text) return;
+      els.btnMp3Readings.disabled = true;
+      try {
+        await downloadVoiceNote(text, `cor_ad_cor_readings_${state.date}.mp3`);
+        showToast("MP3 voice-note ready.", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      } finally {
+        els.btnMp3Readings.disabled = false;
+      }
     });
   }
 

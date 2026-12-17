@@ -42,6 +42,7 @@ from app.middleware import SecurityAndRateLimitMiddleware
 from app.rag.catechism import CatechismHit
 from app.services.ccc_plan import PLAN_NAME, build_ccc_plan_day
 from app.services.companion import CompanionReply, CompanionService
+from app.services.rhythm import build_prayer_rhythm
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 logger = logging.getLogger(__name__)
@@ -124,6 +125,14 @@ class IntentionUpdateRequest(BaseModel):
 
     status: Literal["open", "answered"] | None = None
     note: str | None = Field(default=None, max_length=1000)
+
+
+class JournalEntryUpdateRequest(BaseModel):
+    """Payload for editing a saved reflection's note fields."""
+
+    user_note: str | None = Field(default=None, max_length=1500)
+    consolation: str | None = Field(default=None, max_length=1500)
+    desolation: str | None = Field(default=None, max_length=1500)
 
 
 class CustomPrayerCreateRequest(BaseModel):
@@ -789,6 +798,29 @@ def create_app(
             content=payload,
             headers={"Content-Disposition": 'attachment; filename="cor_ad_cor_full_backup.json"'},
         )
+
+    @application.patch("/api/v1/memory/{entry_id}")
+    def update_memory_entry(
+        entry_id: int,
+        payload: JournalEntryUpdateRequest,
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        updated = service.journal.update_entry(
+            entry_id,
+            user_note=payload.user_note,
+            consolation=payload.consolation,
+            desolation=payload.desolation,
+        )
+        if updated is None:
+            raise HTTPException(status_code=404, detail=f"Memory entry {entry_id} not found.")
+        return asdict(updated)
+
+    @application.get("/api/v1/rhythm")
+    def get_prayer_rhythm(
+        days: int = Query(default=14, ge=7, le=60),
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        return build_prayer_rhythm(service.journal, days=days).to_dict()
 
     @application.delete("/api/v1/memory/{entry_id}")
     def delete_memory_entry(

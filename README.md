@@ -81,6 +81,8 @@ flowchart LR
 - **0.12.0 — Parity & Personalization:**
   - **Telegram parity**: `/bible`, `/plan`, `/stations`, `/holyhour`, `/saints`, `/litany`, and `/novena` commands.
   - **Custom prayers** saved locally, and **MP3 voice-notes** for any prayer or the current Rosary prayer.
+- **0.13.0 — Editing & Rhythm:**
+  - Inline **journal editing**, **readings audio/copy**, **custom novenas**, and a gentle **14-day prayer rhythm** strip (`/api/v1/rhythm`).
 
 ## Quickstart
 

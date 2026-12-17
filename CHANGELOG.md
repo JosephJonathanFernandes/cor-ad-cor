@@ -4,6 +4,18 @@ All notable changes to Cor ad Cor are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.13.0] - 2026-12-17
+
+### Added
+
+- **Journal editing**: saved reflections can be edited inline (`PATCH /api/v1/memory/{id}`),
+  and themes are re-tagged after each edit.
+- **Readings audio & copy**: MP3 voice-note and clipboard buttons for the day's Mass readings.
+- **Custom novenas**: start your own nine-day novena with a custom title and prayer, not only
+  the curated templates.
+- **Gentle prayer rhythm** (`GET /api/v1/rhythm`): a pressure-free 14-day strip showing days
+  with journal, Catechism-plan, novena, or answered-intention activity.
+
 ## [0.12.0] - 2026-12-16
 
 ### Added
