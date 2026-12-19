@@ -55,9 +55,11 @@ async def send_digest(
         )
     else:
         reply = service.daily_briefing(target_date=target_date, offline=offline, demo=use_demo)
+        saint_record = (reply.liturgy.saint.title or "").strip() if reply.liturgy.saint else ""
+        # Ferial days come back with a date-like title ("19th December"); only name real celebrations.
         saint_line = (
-            f"Saint of the day: {reply.liturgy.saint.title}\n\n"
-            if reply.liturgy.saint and reply.liturgy.saint.title
+            f"Saint of the day: {saint_record}\n\n"
+            if saint_record and not saint_record[0].isdigit()
             else ""
         )
         header = (
