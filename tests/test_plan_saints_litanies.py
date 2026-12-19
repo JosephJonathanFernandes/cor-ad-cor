@@ -16,6 +16,7 @@ from app.main import create_app
 from app.rag.catechism import CatechismIndex, LocalDeterministicEmbeddings
 from app.services.ccc_plan import TOTAL_PARAGRAPHS, plan_bounds
 from app.services.companion import CompanionService
+from app.services.nt_plan import nt_chapter_sequence, nt_plan_bounds
 
 SEED_PATH = Path(__file__).resolve().parent.parent / "data" / "ccc" / "ccc_seed.json"
 
@@ -52,6 +53,43 @@ def test_plan_bounds_cover_every_paragraph_without_gaps() -> None:
             assert next_start == previous_end + 1
         covered = sum(end - start + 1 for start, end in ranges)
         assert covered == TOTAL_PARAGRAPHS
+
+
+def test_nt_plan_covers_all_260_chapters() -> None:
+    sequence = nt_chapter_sequence()
+    assert len(sequence) == 260
+    assert sequence[0] == "Matthew 1"
+    assert sequence[-1] == "Revelation 22"
+
+    for days_in_year in (365, 366):
+        covered: list[int] = []
+        for day in range(1, days_in_year + 1):
+            start, end = nt_plan_bounds(day, days_in_year, total=260)
+            covered.extend(range(start, end))
+        assert covered == list(range(260))
+
+
+def test_nt_plan_api_progress_roundtrip(tmp_path: Path) -> None:
+    app = create_app(service_override=_make_service(tmp_path), rate_limit_per_minute=0)
+
+    with TestClient(app) as client:
+        rest_day = client.get("/api/v1/bible/plan", params={"date": "2026-01-01"})
+        assert rest_day.status_code == 200
+        assert rest_day.json()["chapters"] == []
+
+        day = client.get("/api/v1/bible/plan", params={"date": "2026-12-17"})
+        payload = day.json()
+        assert payload["total_days"] == 365
+        assert payload["total_chapters"] == 260
+        assert isinstance(payload["chapters"], list)
+
+        completed = client.put(
+            "/api/v1/bible/plan",
+            json={"date": "2026-12-17", "completed": True},
+        )
+        assert completed.status_code == 200
+        assert completed.json()["completed"] is True
+        assert completed.json()["completed_days"] == 1
 
 
 def test_ccc_plan_api_progress_roundtrip(tmp_path: Path) -> None:

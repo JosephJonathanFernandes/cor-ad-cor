@@ -55,7 +55,15 @@ async def send_digest(
         )
     else:
         reply = service.daily_briefing(target_date=target_date, offline=offline, demo=use_demo)
-        header = f"Good morning — {reply.liturgy.date} ({reply.liturgy.celebration_title})\n\n"
+        saint_line = (
+            f"Saint of the day: {reply.liturgy.saint.title}\n\n"
+            if reply.liturgy.saint and reply.liturgy.saint.title
+            else ""
+        )
+        header = (
+            f"Good morning — {reply.liturgy.date} ({reply.liturgy.celebration_title})\n\n"
+            + saint_line
+        )
         open_intentions = service.journal.list_intentions(status="open", limit=5)
         intentions_block = (
             "\n\nIn your prayers today:\n"

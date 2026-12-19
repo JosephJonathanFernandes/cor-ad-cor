@@ -42,6 +42,8 @@ from app.middleware import SecurityAndRateLimitMiddleware
 from app.rag.catechism import CatechismHit
 from app.services.ccc_plan import PLAN_NAME, build_ccc_plan_day
 from app.services.companion import CompanionReply, CompanionService
+from app.services.nt_plan import PLAN_NAME as NT_PLAN_NAME
+from app.services.nt_plan import build_nt_plan_day
 from app.services.rhythm import build_prayer_rhythm
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -143,8 +145,8 @@ class CustomPrayerCreateRequest(BaseModel):
     latin_text: str = Field(default="", max_length=4000)
 
 
-class CccPlanUpdateRequest(BaseModel):
-    """Payload for marking one Catechism-in-a-Year day complete or incomplete."""
+class ReadingPlanUpdateRequest(BaseModel):
+    """Payload for marking one day of a reading plan complete or incomplete."""
 
     date: dt.date | None = None
     completed: bool = True
@@ -368,6 +370,22 @@ def create_app(
         except RuntimeError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         return passage.to_dict()
+
+    @application.get("/api/v1/bible/plan")
+    def get_nt_reading_plan(
+        date: dt.date | None = Query(default=None),
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        return build_nt_plan_day(service.journal, date or dt.date.today()).to_dict()
+
+    @application.put("/api/v1/bible/plan")
+    def update_nt_reading_plan(
+        payload: ReadingPlanUpdateRequest,
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        target = payload.date or dt.date.today()
+        service.journal.set_plan_day(NT_PLAN_NAME, target.isoformat(), payload.completed)
+        return build_nt_plan_day(service.journal, target).to_dict()
 
     @application.get("/api/v1/devotions/stations")
     def get_stations_of_the_cross() -> dict[str, Any]:
@@ -1081,7 +1099,7 @@ def create_app(
 
     @application.put("/api/v1/ccc/plan")
     def update_ccc_reading_plan(
-        payload: CccPlanUpdateRequest,
+        payload: ReadingPlanUpdateRequest,
         service: CompanionService = Depends(get_service),
     ) -> dict[str, Any]:
         target = payload.date or dt.date.today()

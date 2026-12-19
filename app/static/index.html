@@ -79,6 +79,7 @@
             <div class="settings-row">
               <span class="settings-label">App</span>
               <div class="action-row">
+                <button type="button" class="btn-ghost" id="btn-shortcuts">Shortcuts</button>
                 <button type="button" class="btn-ghost" id="btn-install-app" hidden>Install Cor ad Cor</button>
                 <button type="button" class="btn-ghost" id="btn-reset-prefs">Reset preferences</button>
               </div>
@@ -190,6 +191,24 @@
             <p class="muted-placeholder">
               Enter a reference to read a passage. Each lookup is cached locally, so you can pray it offline later.
             </p>
+          </div>
+        </div>
+
+        <div class="panel-card" id="source-nt-plan" style="margin-top:1.1rem;">
+          <div class="panel-header">
+            <div>
+              <span class="panel-eyebrow">A Year With the Word</span>
+              <h2 class="panel-title">New Testament in a Year</h2>
+            </div>
+            <span class="panel-hint" id="nt-plan-progress-label"></span>
+          </div>
+          <div class="ccc-plan-progress" aria-label="New Testament reading progress">
+            <span id="nt-plan-progress-bar" style="width:0%"></span>
+          </div>
+          <div id="nt-plan-summary" class="muted-placeholder">Loading today's reading...</div>
+          <div id="nt-plan-chapters" class="starter-chips" style="margin-top:0.5rem;"></div>
+          <div class="action-row" style="margin-top:0.7rem;">
+            <button type="button" class="btn-primary" id="btn-toggle-nt-plan">Mark Today Complete</button>
           </div>
         </div>
 
@@ -401,6 +420,14 @@
               <h2 class="panel-title">Classic Catholic Prayers</h2>
             </div>
           </div>
+          <input
+            type="search"
+            id="prayer-filter"
+            class="inline-search"
+            style="width:100%; margin-bottom:0.6rem;"
+            placeholder="Filter prayers by title or words..."
+            aria-label="Filter prayers"
+          />
           <div id="prayers-list" class="readings-list">
             <p class="muted-placeholder">Loading prayers...</p>
           </div>
@@ -968,6 +995,19 @@
       spiritual direction, or the Sacrament of Penance and Reconciliation with a Catholic priest.
     </p>
   </footer>
+
+  <dialog id="shortcuts-dialog" class="shortcuts-dialog" aria-label="Keyboard shortcuts">
+    <h3 class="memory-title">Keyboard Shortcuts</h3>
+    <ul class="shortcuts-list">
+      <li><kbd>1</kbd>–<kbd>5</kbd> Switch companion tabs</li>
+      <li><kbd>[</kbd> / <kbd>]</kbd> Switch source tabs</li>
+      <li><kbd>Alt</kbd> + <kbd>T</kbd> Toggle Evening Vigil / Morning Light</li>
+      <li><kbd>?</kbd> Show this help</li>
+    </ul>
+    <div class="action-row">
+      <button type="button" class="btn-secondary" id="btn-close-shortcuts">Close</button>
+    </div>
+  </dialog>
 
   <div id="toast-container" class="toast-container" role="status" aria-live="polite"></div>
 

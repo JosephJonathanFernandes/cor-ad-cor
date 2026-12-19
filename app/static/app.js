@@ -30,6 +30,7 @@ const state = {
   prayers: [],
   lastScripture: null,
   cccPlan: null,
+  ntPlan: null,
   examination: null,
   walkthroughStep: 0,
 };
@@ -195,6 +196,15 @@ const els = {
   rhythmStrip: document.getElementById("rhythm-strip"),
   rhythmTitle: document.getElementById("rhythm-title"),
   fullBackupInput: document.getElementById("full-backup-input"),
+  ntPlanProgressLabel: document.getElementById("nt-plan-progress-label"),
+  ntPlanProgressBar: document.getElementById("nt-plan-progress-bar"),
+  ntPlanSummary: document.getElementById("nt-plan-summary"),
+  ntPlanChapters: document.getElementById("nt-plan-chapters"),
+  btnToggleNtPlan: document.getElementById("btn-toggle-nt-plan"),
+  prayerFilter: document.getElementById("prayer-filter"),
+  shortcutsDialog: document.getElementById("shortcuts-dialog"),
+  btnShortcuts: document.getElementById("btn-shortcuts"),
+  btnCloseShortcuts: document.getElementById("btn-close-shortcuts"),
   walkthroughProgress: document.getElementById("walkthrough-progress"),
   walkthroughTitle: document.getElementById("walkthrough-title"),
   walkthroughBody: document.getElementById("walkthrough-body"),
@@ -778,6 +788,9 @@ async function loadLiturgyContext() {
     date: state.date,
     offline: String(state.offline),
   });
+  // Start date-dependent secondary loads immediately; they do not depend on the
+  // (often slow, externally fetched) readings request finishing first.
+  const secondaryLoads = Promise.all([loadCalendarMonth(), loadCccPlan(), loadNtPlan()]);
   try {
     const [liturgyData, rosaryData] = await Promise.all([
       cachedJson(`/api/v1/liturgy?${params}`),
@@ -796,8 +809,7 @@ async function loadLiturgyContext() {
       els.saintBody.innerHTML = `<p class="muted-placeholder">Saint information is unavailable offline.</p>`;
     }
   }
-  await loadCalendarMonth();
-  await loadCccPlan();
+  await secondaryLoads;
 }
 
 function shiftCalendarMonth(delta) {
@@ -2033,6 +2045,42 @@ function bindEvents() {
   if (els.btnToggleCccPlan) {
     els.btnToggleCccPlan.addEventListener("click", toggleCccPlan);
   }
+  if (els.btnToggleNtPlan) {
+    els.btnToggleNtPlan.addEventListener("click", toggleNtPlan);
+  }
+  if (els.ntPlanChapters) {
+    els.ntPlanChapters.addEventListener("click", (event) => {
+      const chip = event.target.closest(".nt-chapter-chip");
+      if (!chip) return;
+      const reference = chip.dataset.reference || "";
+      if (els.scriptureInput) els.scriptureInput.value = reference;
+      switchSourceTab("readings");
+      lookupScripture(reference);
+    });
+  }
+  if (els.prayerFilter) {
+    els.prayerFilter.addEventListener("input", () => {
+      const needle = els.prayerFilter.value.trim().toLowerCase();
+      els.prayersList?.querySelectorAll("details").forEach((item) => {
+        item.hidden = Boolean(needle) && !item.textContent.toLowerCase().includes(needle);
+      });
+    });
+  }
+
+  const openShortcuts = () => {
+    if (!els.shortcutsDialog) return;
+    if (typeof els.shortcutsDialog.showModal === "function") {
+      els.shortcutsDialog.showModal();
+    } else {
+      els.shortcutsDialog.hidden = false;
+    }
+  };
+  if (els.btnShortcuts) {
+    els.btnShortcuts.addEventListener("click", openShortcuts);
+  }
+  if (els.btnCloseShortcuts) {
+    els.btnCloseShortcuts.addEventListener("click", () => els.shortcutsDialog?.close());
+  }
   if (els.btnCccPlanToday) {
     els.btnCccPlanToday.addEventListener("click", () => {
       const today = new Date().toISOString().slice(0, 10);
@@ -2200,6 +2248,21 @@ function bindEvents() {
     if (e.altKey && e.key.toLowerCase() === "t") {
       e.preventDefault();
       els.themeToggle.click();
+      return;
+    }
+    if (e.key === "?") {
+      e.preventDefault();
+      openShortcuts();
+      return;
+    }
+    if (e.key === "[" || e.key === "]") {
+      e.preventDefault();
+      const sourceOrder = ["readings", "catechism", "devotions", "calendar"];
+      const current = document.querySelector(".source-tab.active")?.dataset.sourceTab || "readings";
+      const index = sourceOrder.indexOf(current);
+      const next =
+        (index + (e.key === "]" ? 1 : -1) + sourceOrder.length) % sourceOrder.length;
+      switchSourceTab(sourceOrder[next]);
       return;
     }
     const tabMap = { "1": "daily", "2": "checkin", "3": "examen", "4": "confession", "5": "lectio" };
@@ -2871,6 +2934,61 @@ async function toggleCccPlan() {
   }
 }
 
+async function loadNtPlan() {
+  if (!els.ntPlanSummary) return;
+  try {
+    const data = await cachedJson(`/api/v1/bible/plan?date=${encodeURIComponent(state.date)}`);
+    renderNtPlan(data);
+  } catch {
+    els.ntPlanSummary.textContent =
+      "The New Testament plan is unavailable offline until it has been loaded once.";
+  }
+}
+
+function renderNtPlan(day) {
+  state.ntPlan = day;
+  if (els.ntPlanProgressLabel) {
+    els.ntPlanProgressLabel.textContent = `${day.completed_days} / ${day.total_days} days`;
+  }
+  if (els.ntPlanProgressBar) {
+    els.ntPlanProgressBar.style.width = `${day.percent_complete}%`;
+  }
+  if (els.ntPlanSummary) {
+    const chapters = (day.chapters || []).length;
+    els.ntPlanSummary.textContent =
+      `Day ${day.day_number} of ${day.total_days}` +
+      (chapters ? ` — ${chapters} chapter${chapters === 1 ? "" : "s"}` : " — a day of rest") +
+      (day.completed ? " • completed" : "");
+  }
+  if (els.ntPlanChapters) {
+    els.ntPlanChapters.innerHTML =
+      (day.chapters || [])
+        .map(
+          (reference) =>
+            `<button type="button" class="chip-btn nt-chapter-chip" data-reference="${escapeHtml(reference)}">${escapeHtml(reference)}</button>`
+        )
+        .join("") ||
+      `<span class="muted-placeholder">No assigned chapters today. Rest with the Word you have already read.</span>`;
+  }
+  if (els.btnToggleNtPlan) {
+    els.btnToggleNtPlan.textContent = day.completed ? "Mark Incomplete" : "Mark Today Complete";
+  }
+}
+
+async function toggleNtPlan() {
+  if (!state.ntPlan) return;
+  try {
+    const res = await fetch("/api/v1/bible/plan", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date: state.date, completed: !state.ntPlan.completed }),
+    });
+    if (res.ok) renderNtPlan(await res.json());
+  } catch {
+    showToast("Could not update the reading plan while offline.", "error");
+  }
+}
+
 async function searchSaints(query) {
   if (!els.saintsSearchResults) return;
   const q = (query || "").trim();
@@ -3067,18 +3185,22 @@ async function init() {
     navigator.serviceWorker.register("/static/sw.js").catch(() => {});
   }
   await checkEngineHealth();
-  await loadLiturgyContext();
-  await loadSeasonMemory();
-  await loadBookmarks();
-  await loadPrayers();
-  await loadDevotions();
-  await loadExamination();
-  await loadIntentions();
-  await loadNovenaTemplates();
-  await loadNovenas();
-  await loadBibleBooks();
-  await loadLitanies();
-  await loadCustomPrayers();
+  // Boot every independent section in parallel so a slow live readings fetch
+  // never blocks the prayer treasury, devotions, or saved memory from appearing.
+  await Promise.all([
+    loadLiturgyContext(),
+    loadSeasonMemory(),
+    loadBookmarks(),
+    loadPrayers(),
+    loadDevotions(),
+    loadExamination(),
+    loadIntentions(),
+    loadNovenaTemplates(),
+    loadNovenas(),
+    loadBibleBooks(),
+    loadLitanies(),
+    loadCustomPrayers(),
+  ]);
 }
 
 init();

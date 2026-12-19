@@ -85,6 +85,9 @@ flowchart LR
   - Inline **journal editing**, **readings audio/copy**, **custom novenas**, and a gentle **14-day prayer rhythm** strip (`/api/v1/rhythm`).
 - **0.14.0 — Restore & Share:**
   - **Full backup restore**, **per-verse saving**, a **five-step guided Confession walkthrough**, and **quote-card PNG export** for reflections.
+- **0.15.0 — The Word & The Interface:**
+  - **New Testament in a Year** reading plan (`/api/v1/bible/plan`) with rest days and local progress.
+  - **Keyboard shortcuts help** (`?`), source-tab shortcuts (`[` / `]`), a **prayer filter**, and the **Saint of the Day** in the morning Telegram digest.
 
 ## Quickstart
 

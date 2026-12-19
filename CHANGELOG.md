@@ -4,6 +4,17 @@ All notable changes to Cor ad Cor are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.15.0] - 2026-12-19
+
+### Added
+
+- **New Testament in a Year**: `GET/PUT /api/v1/bible/plan` spreads all 260 NT chapters
+  across the year (with rest days), tracks progress locally, and links each day's chapters
+  straight into the Bible reader.
+- **Keyboard shortcuts help dialog** (`?`), plus `[` / `]` shortcuts for switching source tabs.
+- **Prayer treasury filter** for quickly narrowing the prayer list.
+- **Saint of the Day** is now included in the morning Telegram digest.
+
 ## [0.14.0] - 2026-12-17
 
 ### Added
