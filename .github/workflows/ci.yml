@@ -45,3 +45,6 @@ jobs:
 
       - name: Run test suite with coverage
         run: pytest -v --cov=app --cov-report=term-missing --cov-fail-under=75
+
+      - name: API smoke sweep
+        run: python scripts/smoke_api.py
