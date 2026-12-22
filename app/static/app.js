@@ -90,8 +90,18 @@ const els = {
   reducedMotionToggle: document.getElementById("reduced-motion-toggle"),
   btnInstallApp: document.getElementById("btn-install-app"),
   btnResetPrefs: document.getElementById("btn-reset-prefs"),
+  ttsVoiceSelect: document.getElementById("tts-voice-select"),
+  offlineCacheStatus: document.getElementById("offline-cache-status"),
+  btnClearOfflineCache: document.getElementById("btn-clear-offline-cache"),
+  btnBuildConfession: document.getElementById("btn-build-confession"),
+  btnClearConfessionDraft: document.getElementById("btn-clear-confession-draft"),
+  confessionDraftWrap: document.getElementById("confession-draft-wrap"),
+  confessionDraft: document.getElementById("confession-draft"),
+  btnCopyConfessionDraft: document.getElementById("btn-copy-confession-draft"),
   bibleBookSelect: document.getElementById("bible-book-select"),
   bibleChapterInput: document.getElementById("bible-chapter-input"),
+  biblePrevChapter: document.getElementById("bible-prev-chapter"),
+  bibleNextChapter: document.getElementById("bible-next-chapter"),
   btnOpenChapter: document.getElementById("btn-open-chapter"),
   rosaryPrayer: document.getElementById("rosary-prayer"),
   memorySearchInput: document.getElementById("memory-search-input"),
@@ -289,6 +299,10 @@ function applyPreferences() {
   const reduced = Boolean(prefs.get("reducedMotion", prefersReduced));
   document.documentElement.dataset.reducedMotion = reduced ? "true" : "false";
   if (els.reducedMotionToggle) els.reducedMotionToggle.checked = reduced;
+
+  if (els.ttsVoiceSelect) {
+    els.ttsVoiceSelect.value = prefs.get("ttsVoice", "");
+  }
 }
 
 function enableTabKeyboard(selector) {
@@ -326,10 +340,13 @@ async function shareText(title, text) {
 }
 
 async function downloadVoiceNote(text, filename) {
+  const payload = { text };
+  const voice = prefs.get("ttsVoice", "");
+  if (voice) payload.voice = voice;
   const res = await fetch("/api/v1/audio/voice-note", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text }),
+    body: JSON.stringify(payload),
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -484,7 +501,32 @@ const offlineCache = {
       tx.onerror = () => resolve();
     });
   },
+  async count() {
+    const db = await this.open();
+    if (!db) return 0;
+    return new Promise((resolve) => {
+      const request = db.transaction("responses", "readonly").objectStore("responses").count();
+      request.onsuccess = () => resolve(request.result || 0);
+      request.onerror = () => resolve(0);
+    });
+  },
+  async clear() {
+    const db = await this.open();
+    if (!db) return;
+    return new Promise((resolve) => {
+      const tx = db.transaction("responses", "readwrite");
+      tx.objectStore("responses").clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  },
 };
+
+async function refreshOfflineCacheStatus() {
+  if (!els.offlineCacheStatus) return;
+  const count = await offlineCache.count();
+  els.offlineCacheStatus.textContent = `${count} saved response${count === 1 ? "" : "s"}`;
+}
 
 function cacheKeyFor(url) {
   const parsed = new URL(url, window.location.origin);
@@ -1026,6 +1068,9 @@ function renderRosary(rosary) {
             <button type="button" class="citation-pill pill-ccc" data-cite="CCC §${m.ccc_paragraph}">[CCC §${m.ccc_paragraph}]</button>
           </div>
           <div>${escapeHtml(m.intention)}</div>
+          <button type="button" class="btn-ghost btn-pray-decade" data-decade="${m.number}" style="margin-top:0.5rem;">
+            Pray This Decade
+          </button>
         </div>
       </details>
     `
@@ -1551,6 +1596,7 @@ function bindEvents() {
       const expanded = els.btnSettings.getAttribute("aria-expanded") === "true";
       els.btnSettings.setAttribute("aria-expanded", String(!expanded));
       els.settingsPanel.hidden = expanded;
+      if (!expanded) refreshOfflineCacheStatus();
     });
     document.addEventListener("click", (event) => {
       if (els.settingsPanel.hidden || event.target.closest(".settings-wrap")) return;
@@ -1573,10 +1619,25 @@ function bindEvents() {
     });
   }
 
+  if (els.ttsVoiceSelect) {
+    els.ttsVoiceSelect.addEventListener("change", () => {
+      prefs.set("ttsVoice", els.ttsVoiceSelect.value);
+      showToast("Voice preference saved.", "success");
+    });
+  }
+
+  if (els.btnClearOfflineCache) {
+    els.btnClearOfflineCache.addEventListener("click", async () => {
+      await offlineCache.clear();
+      await refreshOfflineCacheStatus();
+      showToast("Offline cache cleared.", "success");
+    });
+  }
+
   if (els.btnResetPrefs) {
     els.btnResetPrefs.addEventListener("click", () => {
-      ["theme", "fontScale", "reducedMotion", "sourceTab", "modeTab", "rosary"].forEach((key) =>
-        prefs.remove(key)
+      ["theme", "fontScale", "reducedMotion", "sourceTab", "modeTab", "rosary", "ttsVoice"].forEach(
+        (key) => prefs.remove(key)
       );
       applyPreferences();
       showToast("Preferences reset.", "success");
@@ -1733,6 +1794,19 @@ function bindEvents() {
       if (els.scriptureInput) els.scriptureInput.value = reference;
       lookupScripture(reference);
     });
+  }
+
+  const stepChapter = (delta) => {
+    const current = Math.max(1, Number(els.bibleChapterInput?.value || "1"));
+    const next = Math.max(1, current + delta);
+    if (els.bibleChapterInput) els.bibleChapterInput.value = String(next);
+    els.btnOpenChapter?.click();
+  };
+  if (els.biblePrevChapter) {
+    els.biblePrevChapter.addEventListener("click", () => stepChapter(-1));
+  }
+  if (els.bibleNextChapter) {
+    els.bibleNextChapter.addEventListener("click", () => stepChapter(1));
   }
 
   if (els.scriptureResult) {
@@ -1922,6 +1996,56 @@ function bindEvents() {
     });
   }
 
+  if (els.btnBuildConfession) {
+    els.btnBuildConfession.addEventListener("click", () => {
+      const items = [...document.querySelectorAll("#examination-list input[data-exam-q]:checked")]
+        .map((box) =>
+          box.closest(".examination-question")?.querySelector("span")?.textContent?.trim()
+        )
+        .filter(Boolean);
+      if (items.length === 0) {
+        showToast("Check a few examination questions first.", "error");
+        return;
+      }
+      const draft = [
+        "Bless me, Father, for I have sinned. It has been [weeks/months] since my last confession.",
+        "",
+        "What I noticed while examining my conscience:",
+        ...items.map((item) => `- ${item}`),
+        "",
+        "In my own words:",
+        "- ",
+        "",
+        "I am sorry for these and all my sins, and I ask for your help and counsel.",
+      ].join("\n");
+      if (els.confessionDraft) els.confessionDraft.value = draft;
+      if (els.confessionDraftWrap) els.confessionDraftWrap.hidden = false;
+      if (els.btnClearConfessionDraft) els.btnClearConfessionDraft.hidden = false;
+      els.confessionDraft?.focus();
+    });
+  }
+
+  if (els.btnClearConfessionDraft) {
+    els.btnClearConfessionDraft.addEventListener("click", () => {
+      if (els.confessionDraft) els.confessionDraft.value = "";
+      if (els.confessionDraftWrap) els.confessionDraftWrap.hidden = true;
+      els.btnClearConfessionDraft.hidden = true;
+    });
+  }
+
+  if (els.btnCopyConfessionDraft) {
+    els.btnCopyConfessionDraft.addEventListener("click", async () => {
+      const text = (els.confessionDraft?.value || "").trim();
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast("Confession draft copied.", "success");
+      } catch {
+        showToast("Could not copy the draft.", "error");
+      }
+    });
+  }
+
   if (els.memoryEntriesList) {
     els.memoryEntriesList.addEventListener("click", async (e) => {
       const editBtn = e.target.closest(".btn-edit-memory");
@@ -2095,6 +2219,17 @@ function bindEvents() {
 
   if (els.btnNextBead) {
     els.btnNextBead.addEventListener("click", advanceRosaryBead);
+  }
+  if (els.rosaryList) {
+    els.rosaryList.addEventListener("click", (event) => {
+      const prayBtn = event.target.closest(".btn-pray-decade");
+      if (!prayBtn) return;
+      state.rosaryDecade = Math.min(5, Math.max(1, Number(prayBtn.dataset.decade)));
+      state.rosaryBead = 0;
+      persistRosaryState();
+      renderRosaryBeads();
+      els.beadRow?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
   }
   if (els.btnListenRosary) {
     els.btnListenRosary.addEventListener("click", () => {
@@ -3268,11 +3403,13 @@ async function loadCustomPrayers() {
 
 function rosaryPrayerForState() {
   const mystery = state.rosaryMysteries[state.rosaryDecade - 1];
-  const mysteryTitle = mystery ? `${mystery.number}. ${mystery.title}` : "";
+  const mysteryLines = mystery
+    ? `Contemplate: ${mystery.number}. ${mystery.title}\n${mystery.scripture} • Fruit: ${mystery.fruit}\n\n`
+    : "";
   if (state.rosaryBead === 0) {
     return {
       title: `Decade ${state.rosaryDecade} of 5 — Our Father`,
-      text: `${mysteryTitle ? `Contemplate: ${mysteryTitle}\n\n` : ""}${ROSARY_PRAYERS.ourFather}`,
+      text: `${mysteryLines}${ROSARY_PRAYERS.ourFather}`,
     };
   }
   if (state.rosaryBead <= 10) {

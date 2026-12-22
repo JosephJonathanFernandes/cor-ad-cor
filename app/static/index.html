@@ -70,11 +70,28 @@
               </div>
             </div>
             <div class="settings-row">
+              <span class="settings-label">Voice</span>
+              <select id="tts-voice-select" class="inline-search" style="flex:0 1 200px;">
+                <option value="">Server default</option>
+                <option value="en-US-AndrewMultilingualNeural">Andrew (US)</option>
+                <option value="en-US-AriaNeural">Aria (US)</option>
+                <option value="en-US-JennyNeural">Jenny (US)</option>
+                <option value="en-US-GuyNeural">Guy (US)</option>
+                <option value="en-GB-SoniaNeural">Sonia (UK)</option>
+                <option value="en-GB-RyanNeural">Ryan (UK)</option>
+              </select>
+            </div>
+            <div class="settings-row">
               <span class="settings-label">Motion</span>
               <label class="control-toggle">
                 <input type="checkbox" id="reduced-motion-toggle" />
                 <span>Reduce motion</span>
               </label>
+            </div>
+            <div class="settings-row">
+              <span class="settings-label">Offline cache</span>
+              <span class="panel-hint" id="offline-cache-status">0 saved responses</span>
+              <button type="button" class="btn-ghost" id="btn-clear-offline-cache">Clear</button>
             </div>
             <div class="settings-row">
               <span class="settings-label">App</span>
@@ -185,6 +202,8 @@
           <div class="bible-browser" aria-label="Browse the Bible">
             <select id="bible-book-select" aria-label="Bible book"></select>
             <input type="number" id="bible-chapter-input" min="1" max="150" value="1" aria-label="Chapter" />
+            <button type="button" class="btn-ghost" id="bible-prev-chapter" aria-label="Previous chapter">&lsaquo;</button>
+            <button type="button" class="btn-ghost" id="bible-next-chapter" aria-label="Next chapter">&rsaquo;</button>
             <button type="button" class="btn-secondary" id="btn-open-chapter">Open Chapter</button>
           </div>
           <div id="scripture-result" class="readings-list">
@@ -842,6 +861,17 @@
             <p id="examination-how-to" style="font-size:0.88rem;"></p>
             <div id="examination-list" class="readings-list">
               <p class="muted-placeholder">Loading examination...</p>
+            </div>
+            <div class="action-row" style="margin-top:0.7rem;">
+              <button type="button" class="btn-secondary" id="btn-build-confession">Build My Confession List</button>
+              <button type="button" class="btn-ghost" id="btn-clear-confession-draft" hidden>Clear Draft</button>
+            </div>
+            <div id="confession-draft-wrap" hidden style="margin-top:0.6rem;">
+              <p class="panel-hint">A private draft kept only in this box. Edit it freely, then bring it with you.</p>
+              <textarea id="confession-draft" rows="6" maxlength="4000" style="width:100%;"></textarea>
+              <div class="action-row" style="margin-top:0.4rem;">
+                <button type="button" class="btn-ghost" id="btn-copy-confession-draft">Copy Draft</button>
+              </div>
             </div>
             <details class="reading-item" style="margin-top:0.8rem;">
               <summary><span>Act of Contrition</span></summary>

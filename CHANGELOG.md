@@ -4,6 +4,17 @@ All notable changes to Cor ad Cor are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.17.0] - 2026-12-22
+
+### Added
+
+- **Confession-list builder**: checked Examination of Conscience questions become an
+  editable private draft with one-click copy and clear.
+- **Rosary mystery sync**: "Pray This Decade" jumps the bead tracker to a chosen mystery,
+  and the guided prayer now shows the mystery's Scripture and fruit.
+- **TTS voice picker** in Settings (applied to MP3 voice-notes), **Bible chapter stepping**
+  (previous/next), and **offline-cache inspection/clearing**.
+
 ## [0.16.0] - 2026-12-22
 
 ### Added

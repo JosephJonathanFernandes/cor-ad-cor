@@ -90,6 +90,8 @@ flowchart LR
   - **Keyboard shortcuts help** (`?`), source-tab shortcuts (`[` / `]`), a **prayer filter**, and the **Saint of the Day** in the morning Telegram digest.
 - **0.16.0 — Glance & Persistence:**
   - **Today at a Glance** dashboard, the **Seven Sorrows Rosary**, persisted Examination/timer state, and the active novena in the morning digest.
+- **0.17.0 — Deeper Existing Features:**
+  - **Confession-list builder** from the Examination, **Rosary mystery sync** with guided prayer detail, a **TTS voice picker**, **Bible chapter stepping**, and **offline-cache management**.
 
 ## Quickstart
 
