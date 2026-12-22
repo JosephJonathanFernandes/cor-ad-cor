@@ -148,6 +148,10 @@ with tempfile.TemporaryDirectory() as tmp:
             "GET /api/v1/devotions/holy-hour",
             lambda: c.get("/api/v1/devotions/holy-hour").raise_for_status(),
         )
+        check(
+            "GET /api/v1/devotions/seven-sorrows",
+            lambda: c.get("/api/v1/devotions/seven-sorrows").raise_for_status(),
+        )
         check("GET /api/v1/litanies", lambda: c.get("/api/v1/litanies").raise_for_status())
         check(
             "GET /api/v1/litanies/loreto",

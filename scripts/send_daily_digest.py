@@ -73,12 +73,25 @@ async def send_digest(
             if open_intentions
             else ""
         )
+        active_novenas = service.journal.list_novenas(status="active", limit=1)
+        active_novena = active_novenas[0] if active_novenas else None
+        novena_block = ""
+        if active_novena is not None:
+            day_focus = (
+                active_novena.daily_intentions[active_novena.days_completed]
+                if active_novena.days_completed < len(active_novena.daily_intentions)
+                else ""
+            )
+            novena_block = (
+                f"\n\nNovena: {active_novena.title} — Day {active_novena.days_completed + 1} of 9"
+                + (f"\nToday: {day_focus}" if day_focus else "")
+            )
         audio_path = None
         if include_voice:
             audio_path, _ = await synthesizer.synthesize_mp3(reply.reflection)
         action = BotAction(
             chat_id=chat_id,
-            text=header + reply.reflection + intentions_block,
+            text=header + reply.reflection + intentions_block + novena_block,
             audio_path=audio_path,
             audio_title=f"Cor ad Cor — {reply.liturgy.date}",
         )

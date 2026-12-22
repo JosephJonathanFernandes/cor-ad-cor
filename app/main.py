@@ -20,7 +20,12 @@ from pydantic import BaseModel, Field
 from app import __version__
 from app.config import get_settings
 from app.data_sources.calendar_view import get_liturgical_month, search_liturgical_year
-from app.data_sources.devotions import divine_mercy_chaplet, holy_hour, way_of_the_cross
+from app.data_sources.devotions import (
+    divine_mercy_chaplet,
+    holy_hour,
+    seven_sorrows_rosary,
+    way_of_the_cross,
+)
 from app.data_sources.examination import examination_of_conscience
 from app.data_sources.hours import get_prayer_for_hour
 from app.data_sources.litanies import find_litany, get_litanies
@@ -398,6 +403,10 @@ def create_app(
     @application.get("/api/v1/devotions/holy-hour")
     def get_eucharistic_holy_hour() -> dict[str, Any]:
         return holy_hour().to_dict()
+
+    @application.get("/api/v1/devotions/seven-sorrows")
+    def get_seven_sorrows_rosary() -> dict[str, Any]:
+        return seven_sorrows_rosary().to_dict()
 
     @application.get("/api/v1/litanies")
     def list_litanies() -> dict[str, Any]:

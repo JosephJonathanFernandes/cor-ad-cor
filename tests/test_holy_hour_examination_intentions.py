@@ -8,7 +8,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from app.config import Settings
-from app.data_sources.devotions import holy_hour
+from app.data_sources.devotions import holy_hour, seven_sorrows_rosary
 from app.data_sources.examination import examination_of_conscience
 from app.delivery.telegram_bot import TelegramCompanionBot
 from app.llm.router import GroqGeminiRouter
@@ -54,6 +54,18 @@ def test_holy_hour_content_is_complete() -> None:
     assert hour.silence_guidance
     assert hour.closing_hymn
     assert hour.benediction_prayer
+
+
+def test_seven_sorrows_content_is_complete() -> None:
+    rosary = seven_sorrows_rosary()
+    assert rosary.opening
+    assert rosary.decade_prayer
+    assert rosary.closing
+    assert [sorrow.number for sorrow in rosary.sorrows] == list(range(1, 8))
+    for sorrow in rosary.sorrows:
+        assert sorrow.title
+        assert sorrow.scripture
+        assert sorrow.meditation
 
 
 # --- Examination of Conscience ----------------------------------------------
@@ -141,6 +153,10 @@ def test_devotion_and_examination_endpoints(tmp_path: Path) -> None:
         examination = client.get("/api/v1/confession/examination")
         assert examination.status_code == 200
         assert len(examination.json()["commandments"]) == 10
+
+        sorrows = client.get("/api/v1/devotions/seven-sorrows")
+        assert sorrows.status_code == 200
+        assert len(sorrows.json()["sorrows"]) == 7
 
 
 def test_telegram_intention_commands(tmp_path: Path) -> None:

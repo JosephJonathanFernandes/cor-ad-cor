@@ -63,6 +63,30 @@ class AdorationMeditation:
 
 
 @dataclass(frozen=True)
+class Sorrow:
+    """One of the Seven Sorrows of Mary."""
+
+    number: int
+    title: str
+    scripture: str
+    meditation: str
+
+
+@dataclass(frozen=True)
+class SevenSorrowsRosary:
+    """The Chaplet of the Seven Sorrows of Our Lady."""
+
+    title: str
+    opening: str
+    decade_prayer: str
+    sorrows: tuple[Sorrow, ...]
+    closing: str
+
+    def to_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
 class HolyHour:
     """A complete hour of Eucharistic adoration with hymns and meditations."""
 
@@ -422,3 +446,91 @@ def divine_mercy_chaplet() -> DivineMercyChaplet:
 def holy_hour() -> HolyHour:
     """Return the guided Eucharistic Holy Hour."""
     return _HOLY_HOUR
+
+
+_SEVEN_SORROWS = SevenSorrowsRosary(
+    title="The Seven Sorrows Rosary",
+    opening=(
+        "In the name of the Father, and of the Son, and of the Holy Spirit. Amen.\n\n"
+        "O Mary, Mother of Sorrows, you stood beneath the Cross of your Son. I come to keep you "
+        "company and to learn from your heart. Obtain for me the grace to see my own sorrows in "
+        "the light of Jesus, and the grace of true contrition for my sins."
+    ),
+    decade_prayer="Pray one Our Father and seven Hail Marys while contemplating this sorrow.",
+    sorrows=(
+        Sorrow(
+            number=1,
+            title="The Prophecy of Simeon",
+            scripture="Luke 2:34-35",
+            meditation=(
+                "Simeon blesses the Child, but tells Mary that a sword will pierce her soul. "
+                "From the beginning, her yes includes the Cross."
+            ),
+        ),
+        Sorrow(
+            number=2,
+            title="The Flight into Egypt",
+            scripture="Matthew 2:13-15",
+            meditation=(
+                "She flees with the Child into a foreign land, trusting God through Herod's "
+                "violence, exhausted and unsure of what comes next."
+            ),
+        ),
+        Sorrow(
+            number=3,
+            title="The Loss of the Child Jesus in the Temple",
+            scripture="Luke 2:41-50",
+            meditation=(
+                "Three days of searching, fear, and not understanding. She finds him among the "
+                "teachers, and he asks her to let him be about his Father's business."
+            ),
+        ),
+        Sorrow(
+            number=4,
+            title="Mary Meets Jesus Carrying His Cross",
+            scripture="John 19:17; Luke 23:27-29",
+            meditation=(
+                "Their eyes meet on the road to Calvary. She cannot lift the cross, but she "
+                "will not leave him."
+            ),
+        ),
+        Sorrow(
+            number=5,
+            title="The Crucifixion of Jesus",
+            scripture="John 19:18-30",
+            meditation=(
+                "She keeps watch at the foot of the Cross while he gives his life for the world. "
+                "She receives the disciple as her son, and us with him."
+            ),
+        ),
+        Sorrow(
+            number=6,
+            title="Jesus Is Taken Down from the Cross",
+            scripture="John 19:38",
+            meditation=(
+                "The body of her Son is laid in her arms. The pietà: grief held in faith, "
+                "without bitterness."
+            ),
+        ),
+        Sorrow(
+            number=7,
+            title="Jesus Is Laid in the Tomb",
+            scripture="John 19:41-42",
+            meditation=(
+                "The stone is sealed. She waits in hope for what God alone can do."
+            ),
+        ),
+    ),
+    closing=(
+        "Three Hail Marys in honor of the tears of Our Lady, that our hearts may be softened.\n\n"
+        "O God, who willed that in the passion of your Son a sword of grief should pierce the "
+        "soul of the Blessed Virgin Mary, his Mother; grant that your people, who have loved and "
+        "invoked her as Mother of Sorrows, may share the joy of the resurrection. Through Christ "
+        "our Lord. Amen."
+    ),
+)
+
+
+def seven_sorrows_rosary() -> SevenSorrowsRosary:
+    """Return the Chaplet of the Seven Sorrows of Our Lady."""
+    return _SEVEN_SORROWS

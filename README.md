@@ -88,6 +88,8 @@ flowchart LR
 - **0.15.0 — The Word & The Interface:**
   - **New Testament in a Year** reading plan (`/api/v1/bible/plan`) with rest days and local progress.
   - **Keyboard shortcuts help** (`?`), source-tab shortcuts (`[` / `]`), a **prayer filter**, and the **Saint of the Day** in the morning Telegram digest.
+- **0.16.0 — Glance & Persistence:**
+  - **Today at a Glance** dashboard, the **Seven Sorrows Rosary**, persisted Examination/timer state, and the active novena in the morning digest.
 
 ## Quickstart
 

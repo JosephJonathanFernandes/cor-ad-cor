@@ -4,6 +4,18 @@ All notable changes to Cor ad Cor are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.16.0] - 2026-12-22
+
+### Added
+
+- **Seven Sorrows Rosary** (`GET /api/v1/devotions/seven-sorrows`) with Scripture,
+  meditations, and opening/closing prayers, rendered in the Devotions tab.
+- **Today at a Glance** dashboard with jump chips for the liturgy, obligations, Rosary,
+  both year plans, active novena, intentions, and prayer rhythm.
+- **Persisted state**: Examination of Conscience checkboxes (per date) and the
+  contemplation timer preset/remaining time now survive reloads.
+- The active novena's day and focus are included in the morning Telegram digest.
+
 ## [0.15.0] - 2026-12-19
 
 ### Added

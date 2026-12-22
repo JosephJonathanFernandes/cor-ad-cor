@@ -33,6 +33,11 @@ const state = {
   ntPlan: null,
   examination: null,
   walkthroughStep: 0,
+  rosarySet: "",
+  novenas: [],
+  intentions: [],
+  rhythm: null,
+  calendarObligations: {},
 };
 
 const ROSARY_PRAYERS = {
@@ -102,6 +107,9 @@ const els = {
   saintsSearchInput: document.getElementById("saints-search-input"),
   saintsSearchResults: document.getElementById("saints-search-results"),
   litaniesList: document.getElementById("litanies-list"),
+  todayGlanceDate: document.getElementById("today-glance-date"),
+  todayGlanceGrid: document.getElementById("today-glance-grid"),
+  sevenSorrowsList: document.getElementById("seven-sorrows-list"),
   cccSearchForm: document.getElementById("ccc-search-form"),
   cccSearchInput: document.getElementById("ccc-search-input"),
   tabDaily: document.getElementById("tab-daily"),
@@ -783,6 +791,106 @@ async function checkEngineHealth() {
   }
 }
 
+function renderTodayGlance() {
+  if (!els.todayGlanceGrid) return;
+  const chips = [];
+  const liturgy = state.liturgy;
+  if (liturgy) {
+    chips.push({
+      label: `${liturgy.season} • ${liturgy.celebration_title}`,
+      source: "readings",
+      tone: "liturgy",
+      title: "Today's readings and saint",
+    });
+  }
+
+  const obligation = state.calendarObligations[state.date];
+  if (obligation) {
+    const bits = [];
+    if (obligation.is_holy_day) bits.push(`Holy Day: ${obligation.holy_day_title}`);
+    if (obligation.is_fasting) bits.push("Fast & Abstain");
+    else if (obligation.is_abstinence) bits.push("Abstain");
+    if (bits.length) {
+      chips.push({
+        label: bits.join(" • "),
+        source: "calendar",
+        tone: "obligation",
+        title: obligation.note || "Canonical obligation",
+      });
+    }
+  }
+
+  if (state.rosarySet) {
+    chips.push({
+      label: `Rosary: ${state.rosarySet}`,
+      source: "devotions",
+      tone: "devotion",
+      title: "Today's Rosary mysteries",
+    });
+  }
+  if (state.cccPlan) {
+    chips.push({
+      label: `CCC Day ${state.cccPlan.day_number}`,
+      source: "catechism",
+      tone: "plan",
+      title: `CCC §${state.cccPlan.start_paragraph}–${state.cccPlan.end_paragraph}`,
+    });
+  }
+  if (state.ntPlan && (state.ntPlan.chapters || []).length) {
+    chips.push({
+      label: `NT: ${state.ntPlan.chapters.join(", ")}`,
+      source: "readings",
+      tone: "plan",
+      title: "New Testament reading",
+    });
+  }
+
+  const activeNovena = (state.novenas || []).find((n) => n.status === "active");
+  if (activeNovena) {
+    chips.push({
+      label: `Novena: ${activeNovena.title} (Day ${activeNovena.days_completed}/9)`,
+      source: "devotions",
+      tone: "devotion",
+      title: "Active novena",
+    });
+  }
+
+  const openIntentions = (state.intentions || []).filter((i) => i.status === "open").length;
+  if (openIntentions) {
+    chips.push({
+      label: `${openIntentions} intention${openIntentions === 1 ? "" : "s"}`,
+      source: "devotions",
+      tone: "intention",
+      title: "Open prayer intentions",
+    });
+  }
+
+  if (state.rhythm) {
+    chips.push({
+      label: `${state.rhythm.active_days}/${state.rhythm.window_days} days prayed`,
+      mode: "confession",
+      tone: "rhythm",
+      title: "Gentle prayer rhythm",
+    });
+  }
+
+  if (els.todayGlanceDate) els.todayGlanceDate.textContent = state.date;
+  els.todayGlanceGrid.innerHTML = chips.length
+    ? chips
+        .map(
+          (chip) => `
+        <button
+          type="button"
+          class="glance-chip glance-${chip.tone}"
+          ${chip.source ? `data-glance-source="${chip.source}"` : ""}
+          ${chip.mode ? `data-glance-mode="${chip.mode}"` : ""}
+          title="${escapeHtml(chip.title)}"
+        >${escapeHtml(chip.label)}</button>`
+        )
+        .join("")
+    : `<span class="muted-placeholder">Loading today's essentials...</span>`;
+}
+
 async function loadLiturgyContext() {
   const params = new URLSearchParams({
     date: state.date,
@@ -810,6 +918,7 @@ async function loadLiturgyContext() {
     }
   }
   await secondaryLoads;
+  renderTodayGlance();
 }
 
 function shiftCalendarMonth(delta) {
@@ -846,6 +955,11 @@ async function loadCalendarMonth() {
       offline: String(state.offline),
     });
     const data = await cachedJson(`/api/v1/calendar?${params}`);
+    state.calendarObligations = {};
+    (data.days || []).forEach((day) => {
+      if (day.obligations) state.calendarObligations[day.date] = day.obligations;
+    });
+    renderTodayGlance();
     if (els.calendarMonthTitle) {
       els.calendarMonthTitle.textContent = `${data.month_name} ${data.year} — Saints & Feasts`;
     }
@@ -894,6 +1008,8 @@ function renderRosary(rosary) {
   els.rosaryWeekdayEyebrow.textContent = `${rosary.weekday} Rosary`;
   els.rosarySetTitle.textContent = rosary.mystery_set;
   state.rosaryMysteries = rosary.mysteries || [];
+  state.rosarySet = rosary.mystery_set || "";
+  renderTodayGlance();
   // Refresh the guided prayer now that the decade mysteries are available.
   renderRosaryBeads();
   els.rosaryList.innerHTML = (rosary.mysteries || [])
@@ -1236,6 +1352,8 @@ async function loadRhythm() {
   if (!els.rhythmStrip) return;
   try {
     const data = await cachedJson("/api/v1/rhythm");
+    state.rhythm = data;
+    renderTodayGlance();
     if (els.rhythmTitle) {
       els.rhythmTitle.textContent = `Last ${data.window_days} days — ${data.active_days} with prayer`;
     }
@@ -1369,6 +1487,7 @@ function renderTimer() {
   if (els.timerDisplay) {
     els.timerDisplay.textContent = `${mins}:${secs}`;
   }
+  prefs.set("timer", { seconds: state.timerSeconds, remaining: state.timerRemaining });
 }
 
 function stopTimer() {
@@ -1792,6 +1911,17 @@ function bindEvents() {
   enableTabKeyboard(".mode-tab");
   enableTabKeyboard(".source-tab");
 
+  if (els.examinationList) {
+    els.examinationList.addEventListener("change", (event) => {
+      const box = event.target.closest("input[data-exam-q]");
+      if (!box) return;
+      const key = `exam:${state.date}`;
+      const saved = prefs.get(key, {});
+      saved[box.dataset.examQ] = box.checked;
+      prefs.set(key, saved);
+    });
+  }
+
   if (els.memoryEntriesList) {
     els.memoryEntriesList.addEventListener("click", async (e) => {
       const editBtn = e.target.closest(".btn-edit-memory");
@@ -1940,6 +2070,15 @@ function bindEvents() {
   document.querySelectorAll(".source-tab").forEach((btn) => {
     btn.addEventListener("click", () => switchSourceTab(btn.dataset.sourceTab));
   });
+
+  if (els.todayGlanceGrid) {
+    els.todayGlanceGrid.addEventListener("click", (event) => {
+      const chip = event.target.closest(".glance-chip");
+      if (!chip) return;
+      if (chip.dataset.glanceSource) switchSourceTab(chip.dataset.glanceSource);
+      if (chip.dataset.glanceMode) switchTab(chip.dataset.glanceMode);
+    });
+  }
 
   document.querySelectorAll(".ccc-topic-chip").forEach((chip) => {
     chip.addEventListener("click", async () => {
@@ -2568,10 +2707,11 @@ async function lookupScripture(reference) {
 }
 
 async function loadDevotions() {
-  const [stationsResult, mercyResult, hourResult] = await Promise.allSettled([
+  const [stationsResult, mercyResult, hourResult, sorrowsResult] = await Promise.allSettled([
     cachedJson("/api/v1/devotions/stations"),
     cachedJson("/api/v1/devotions/divine-mercy"),
     cachedJson("/api/v1/devotions/holy-hour"),
+    cachedJson("/api/v1/devotions/seven-sorrows"),
   ]);
 
   if (stationsResult.status === "fulfilled" && els.stationsList) {
@@ -2596,6 +2736,29 @@ async function loadDevotions() {
       <p class="muted-placeholder" style="margin-bottom:0.6rem;">${escapeHtml(data.opening)}</p>
       ${stations}
       <p class="muted-placeholder" style="margin-top:0.6rem;">${escapeHtml(data.closing)}</p>
+    `;
+  }
+
+  if (sorrowsResult.status === "fulfilled" && els.sevenSorrowsList) {
+    const data = sorrowsResult.value;
+    els.sevenSorrowsList.innerHTML = `
+      <p class="muted-placeholder" style="white-space:pre-line; margin-bottom:0.6rem;">${escapeHtml(data.opening)}</p>
+      ${(data.sorrows || [])
+        .map(
+          (s) => `
+        <details class="reading-item">
+          <summary>
+            <span>${s.number}. ${escapeHtml(s.title)}</span>
+            <span class="reading-citation">${escapeHtml(s.scripture)}</span>
+          </summary>
+          <div class="reading-text">
+            <p style="margin:0 0 0.5rem;">${escapeHtml(s.meditation)}</p>
+            <p style="margin:0; font-style:italic; color:var(--text-muted);">${escapeHtml(data.decade_prayer)}</p>
+          </div>
+        </details>`
+        )
+        .join("")}
+      <p class="muted-placeholder" style="white-space:pre-line; margin-top:0.6rem;">${escapeHtml(data.closing)}</p>
     `;
   }
 
@@ -2693,6 +2856,10 @@ async function loadExamination() {
         .map((step) => `<p style="margin:0 0 0.5rem;">${escapeHtml(step)}</p>`)
         .join("");
     }
+    const savedExam = prefs.get(`exam:${state.date}`, {});
+    els.examinationList.querySelectorAll("input[data-exam-q]").forEach((box) => {
+      box.checked = Boolean(savedExam[box.dataset.examQ]);
+    });
     renderWalkthrough();
   } catch {
     // Non-blocking
@@ -2769,6 +2936,8 @@ async function loadIntentions() {
     if (!res.ok) return;
     const data = await res.json();
     const intentions = data.intentions || [];
+    state.intentions = intentions;
+    renderTodayGlance();
     if (els.intentionsCount) {
       const open = intentions.filter((i) => i.status === "open").length;
       els.intentionsCount.textContent = `${open} open`;
@@ -2821,6 +2990,8 @@ async function loadNovenas() {
   try {
     const data = await cachedJson("/api/v1/novenas");
     const novenas = data.novenas || [];
+    state.novenas = novenas;
+    renderTodayGlance();
     if (els.novenasCount) {
       const active = novenas.filter((n) => n.status === "active").length;
       els.novenasCount.textContent = `${active} active`;
@@ -3172,6 +3343,14 @@ function restoreSession() {
     state.rosaryDecade = Math.min(5, Math.max(1, rosaryState.decade));
     state.rosaryBead = Math.min(11, Math.max(0, rosaryState.bead));
   }
+
+  const savedTimer = prefs.get("timer", null);
+  if (savedTimer && Number.isInteger(savedTimer.seconds) && savedTimer.seconds > 0) {
+    state.timerSeconds = savedTimer.seconds;
+    state.timerRemaining = Number.isInteger(savedTimer.remaining)
+      ? Math.max(0, savedTimer.remaining)
+      : savedTimer.seconds;
+  }
 }
 
 async function init() {
@@ -3200,7 +3379,9 @@ async function init() {
     loadBibleBooks(),
     loadLitanies(),
     loadCustomPrayers(),
+    loadRhythm(),
   ]);
+  renderTodayGlance();
 }
 
 init();
