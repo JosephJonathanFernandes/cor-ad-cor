@@ -780,6 +780,33 @@
 
           <article id="examen-reflection-body" class="reflection-prose"></article>
 
+          <div class="panel-card" id="prayer-journal-card" style="margin-top:1.4rem;">
+            <div class="panel-header">
+              <div>
+                <span class="panel-eyebrow">Graces Noticed</span>
+                <h2 class="panel-title">Prayer Journal</h2>
+              </div>
+              <span class="panel-hint" id="prayer-journal-count"></span>
+            </div>
+            <form id="prayer-journal-form" class="examen-form">
+              <label class="examen-field">
+                <span class="examen-label">Title</span>
+                <input type="text" id="prayer-journal-title" maxlength="140" placeholder="e.g., A quiet answered prayer" />
+              </label>
+              <label class="examen-field">
+                <textarea id="prayer-journal-text" rows="2" maxlength="3000" placeholder="What happened, and how did you see God at work?"></textarea>
+              </label>
+              <div class="action-row">
+                <label class="control-toggle">
+                  <input type="checkbox" id="prayer-journal-answered" />
+                  <span>An answer to prayer</span>
+                </label>
+                <button type="submit" class="btn-primary">Save Grace</button>
+              </div>
+            </form>
+            <div id="prayer-journal-list" class="readings-list" style="margin-top:0.7rem;"></div>
+          </div>
+
           <div class="memory-dashboard" id="marian-antiphon-card" style="margin-top:1.4rem;">
             <span class="panel-eyebrow">Compline Seasonal Antiphon</span>
             <h3 class="memory-title" id="marian-antiphon-title">Salve Regina</h3>
@@ -805,9 +832,11 @@
               </div>
             </div>
             <div class="rhythm-strip" id="rhythm-strip"></div>
+            <div id="streak-banner" class="streak-banner"></div>
             <p class="panel-hint" style="margin:0.5rem 0 0;">
-              No pressure, no streak to break: a quiet record of days you prayed, kept only on this device.
+              A gentle record of days you prayed, kept only on this device. A quiet day never erases your progress.
             </p>
+            <div id="milestones-list" class="starter-chips" style="margin-top:0.5rem;"></div>
           </div>
 
           <div class="memory-dashboard" id="memory-dashboard">

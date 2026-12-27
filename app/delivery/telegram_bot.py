@@ -43,6 +43,8 @@ WELCOME_MESSAGE = (
     "• /saints <name> — Find a saint or feast in this year's calendar\n"
     "• /intend <who or what> — Save a prayer intention\n"
     "• /intentions — Review your prayer intentions\n"
+    "• /grace <title | note> — Record an answered prayer or grace\n"
+    "• /graces — Reread your recent graces\n"
     "• /wipe — Clear your saved local season memory (Clean Slate)\n\n"
     "Or simply send any honest sentence about what you're carrying today to bring it alongside today's Mass readings.\n\n"
     "(Pastoral boundary: Cor ad Cor is a prayerful companion, not a substitute for therapy or Confession with a priest.)"
@@ -394,6 +396,39 @@ class TelegramCompanionBot:
                 if intention.note:
                     lines.append(f"    {intention.note}")
             return BotAction(chat_id=chat_id, text="\n".join(lines))
+
+        if lower.startswith("/graces"):
+            entries = self.service.journal.list_prayer_entries(limit=8)
+            if not entries:
+                return BotAction(
+                    chat_id=chat_id,
+                    text="No graces recorded yet. Reply /grace Title | what you noticed to begin.",
+                )
+            lines = ["Graces you have noticed:"]
+            for entry in entries:
+                mark = "★" if entry.is_answered else "•"
+                lines.append(f"\n{mark} {entry.title} ({entry.date})\n{entry.text}")
+            return BotAction(chat_id=chat_id, text="\n".join(lines))
+
+        if lower.startswith("/grace"):
+            body = raw_text[len("/grace") :].strip()
+            if "|" not in body:
+                return BotAction(
+                    chat_id=chat_id,
+                    text="Usage: /grace Title | what you noticed\nExample: /grace Healing | My father's test came back clear",
+                )
+            title, _, text = body.partition("|")
+            if len(title.strip()) < 2 or len(text.strip()) < 2:
+                return BotAction(chat_id=chat_id, text="Give both a title and a note.")
+            entry = self.service.journal.add_prayer_entry(
+                title=title.strip(),
+                text=text.strip(),
+                is_answered=True,
+            )
+            return BotAction(
+                chat_id=chat_id,
+                text=f"Recorded grace #{entry.id}: {entry.title}\nThank you for noticing it.",
+            )
 
         if lower.startswith("/intend"):
             text = raw_text[len("/intend") :].strip()

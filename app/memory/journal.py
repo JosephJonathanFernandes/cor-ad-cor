@@ -122,6 +122,19 @@ class CustomPrayer:
 
 
 @dataclass(frozen=True)
+class PrayerJournalEntry:
+    """A private note of gratitude or an answer to prayer."""
+
+    id: int
+    created_at: str
+    date: str
+    title: str
+    text: str
+    category: str = "gratitude"
+    is_answered: bool = False
+
+
+@dataclass(frozen=True)
 class PrayerIntention:
     """A local prayer intention with an open/answered state."""
 
@@ -236,6 +249,19 @@ class JournalStore:
                     title TEXT NOT NULL,
                     text TEXT NOT NULL,
                     latin_text TEXT NOT NULL DEFAULT ''
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS prayer_journal (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    created_at TEXT NOT NULL,
+                    date TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    text TEXT NOT NULL,
+                    category TEXT NOT NULL DEFAULT 'gratitude',
+                    is_answered INTEGER NOT NULL DEFAULT 0
                 )
                 """
             )
@@ -531,6 +557,84 @@ class JournalStore:
             note=str(row["note"]),
             answered_at=str(row["answered_at"]),
         )
+
+    @staticmethod
+    def _row_to_prayer_entry(row: sqlite3.Row) -> PrayerJournalEntry:
+        return PrayerJournalEntry(
+            id=int(row["id"]),
+            created_at=str(row["created_at"]),
+            date=str(row["date"]),
+            title=str(row["title"]),
+            text=str(row["text"]),
+            category=str(row["category"]),
+            is_answered=bool(row["is_answered"]),
+        )
+
+    def add_prayer_entry(
+        self,
+        *,
+        title: str,
+        text: str,
+        category: str = "gratitude",
+        date: str | None = None,
+        is_answered: bool = False,
+    ) -> PrayerJournalEntry:
+        """Record a gratitude note or an answer to prayer locally."""
+        cleaned_title = title.strip()
+        cleaned_text = text.strip()
+        if not cleaned_title or not cleaned_text:
+            raise ValueError("A prayer journal entry needs a title and text.")
+        now_iso = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
+        entry_date = date or dt.date.today().isoformat()
+        cleaned_category = category.strip().lower()[:32] or "gratitude"
+        with self._connection() as conn:
+            cursor = conn.execute(
+                """
+                INSERT INTO prayer_journal (created_at, date, title, text, category, is_answered)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    now_iso,
+                    entry_date,
+                    cleaned_title,
+                    cleaned_text,
+                    cleaned_category,
+                    int(is_answered),
+                ),
+            )
+            conn.commit()
+            entry_id = int(cursor.lastrowid or 0)
+        return PrayerJournalEntry(
+            id=entry_id,
+            created_at=now_iso,
+            date=entry_date,
+            title=cleaned_title,
+            text=cleaned_text,
+            category=cleaned_category,
+            is_answered=is_answered,
+        )
+
+    def list_prayer_entries(
+        self, *, category: str | None = None, limit: int = 100
+    ) -> list[PrayerJournalEntry]:
+        """Return saved prayer journal entries, newest first."""
+        sql = "SELECT * FROM prayer_journal"
+        params: list[object] = []
+        if category:
+            sql += " WHERE category = ?"
+            params.append(category.strip().lower())
+        sql += " ORDER BY id DESC LIMIT ?"
+        params.append(limit)
+        with self._connection() as conn:
+            rows = conn.execute(sql, params).fetchall()
+        return [self._row_to_prayer_entry(row) for row in rows]
+
+    def delete_prayer_entry(self, entry_id: int) -> bool:
+        """Remove a prayer journal entry by ID."""
+        with self._connection() as conn:
+            cursor = conn.execute("DELETE FROM prayer_journal WHERE id = ?", (entry_id,))
+            conn.commit()
+            return int(cursor.rowcount or 0) > 0
 
     def add_intention(self, *, text: str, note: str = "") -> PrayerIntention:
         """Save a prayer intention locally and return the stored record."""

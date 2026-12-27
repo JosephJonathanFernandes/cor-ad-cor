@@ -178,7 +178,17 @@ def test_full_backup_restore_roundtrip(tmp_path: Path) -> None:
     with TestClient(create_app(service_override=target, rate_limit_per_minute=0)) as client:
         restored = client.post("/api/v1/data/import", json=payload)
         assert restored.status_code == 200
-        assert restored.json()["imported"] == {
+        assert restored.json()["imported"] == dict.fromkeys(
+            [
+                "journal_entries",
+                "bookmarks",
+                "intentions",
+                "novenas",
+                "prayer_journal",
+                "custom_prayers",
+            ],
+            0,
+        ) | {
             "journal_entries": 1,
             "bookmarks": 1,
             "intentions": 1,
@@ -186,12 +196,7 @@ def test_full_backup_restore_roundtrip(tmp_path: Path) -> None:
         }
 
         again = client.post("/api/v1/data/import", json=payload)
-        assert again.json()["imported"] == {
-            "journal_entries": 0,
-            "bookmarks": 0,
-            "intentions": 0,
-            "novenas": 0,
-        }
+        assert all(count == 0 for count in again.json()["imported"].values())
 
         novenas = client.get("/api/v1/novenas").json()["novenas"]
         assert novenas[0]["days_completed"] == 2

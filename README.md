@@ -92,6 +92,8 @@ flowchart LR
   - **Today at a Glance** dashboard, the **Seven Sorrows Rosary**, persisted Examination/timer state, and the active novena in the morning digest.
 - **0.17.0 — Deeper Existing Features:**
   - **Confession-list builder** from the Examination, **Rosary mystery sync** with guided prayer detail, a **TTS voice picker**, **Bible chapter stepping**, and **offline-cache management**.
+- **0.18.0 — Graces & Milestones:**
+  - **Prayer Journal** for graces and answered prayers (web + Telegram `/grace`, `/graces`) and **gentle devotional streaks/milestones** (`/api/v1/streaks`).
 
 ## Quickstart
 

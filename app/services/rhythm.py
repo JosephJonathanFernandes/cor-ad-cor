@@ -67,6 +67,8 @@ def build_prayer_rhythm(
         record(_parse_day(novena.last_prayed_on), "novena")
     for intention in journal.list_intentions(limit=500):
         record(_parse_day(intention.answered_at), "intention")
+    for prayer_entry in journal.list_prayer_entries(limit=500):
+        record(_parse_day(prayer_entry.date), "gratitude")
 
     rhythm_days: list[RhythmDay] = []
     for offset in range(window):

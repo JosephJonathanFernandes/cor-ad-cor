@@ -191,6 +191,11 @@ with tempfile.TemporaryDirectory() as tmp:
             ),
         )
         check("GET /api/v1/rhythm", lambda: c.get("/api/v1/rhythm").raise_for_status())
+        check("GET /api/v1/streaks", lambda: c.get("/api/v1/streaks").raise_for_status())
+        check(
+            "GET /api/v1/prayer-journal",
+            lambda: c.get("/api/v1/prayer-journal").raise_for_status(),
+        )
         check("GET /api/v1/memory", lambda: c.get("/api/v1/memory").raise_for_status())
         check(
             "GET /api/v1/memory/export",

@@ -50,6 +50,7 @@ from app.services.companion import CompanionReply, CompanionService
 from app.services.nt_plan import PLAN_NAME as NT_PLAN_NAME
 from app.services.nt_plan import build_nt_plan_day
 from app.services.rhythm import build_prayer_rhythm
+from app.services.streaks import build_streak_status
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 logger = logging.getLogger(__name__)
@@ -140,6 +141,16 @@ class JournalEntryUpdateRequest(BaseModel):
     user_note: str | None = Field(default=None, max_length=1500)
     consolation: str | None = Field(default=None, max_length=1500)
     desolation: str | None = Field(default=None, max_length=1500)
+
+
+class PrayerJournalEntryCreateRequest(BaseModel):
+    """Payload for recording a gratitude note or an answered prayer."""
+
+    title: str = Field(..., min_length=2, max_length=140)
+    text: str = Field(..., min_length=2, max_length=3000)
+    category: str = Field(default="gratitude", max_length=32)
+    date: dt.date | None = None
+    is_answered: bool = False
 
 
 class CustomPrayerCreateRequest(BaseModel):
@@ -820,6 +831,12 @@ def create_app(
                 {**asdict(novena), "total_days": novena.total_days}
                 for novena in service.journal.list_novenas(limit=1000)
             ],
+            "prayer_journal": [
+                asdict(entry) for entry in service.journal.list_prayer_entries(limit=1000)
+            ],
+            "custom_prayers": [
+                asdict(prayer) for prayer in service.journal.list_custom_prayers(limit=1000)
+            ],
         }
         return JSONResponse(
             content=payload,
@@ -836,6 +853,8 @@ def create_app(
             "bookmarks": payload.get("bookmarks") or [],
             "intentions": payload.get("intentions") or [],
             "novenas": payload.get("novenas") or [],
+            "prayer_journal": payload.get("prayer_journal") or [],
+            "custom_prayers": payload.get("custom_prayers") or [],
         }
         for name, value in sections.items():
             if not isinstance(value, list):
@@ -953,6 +972,46 @@ def create_app(
             existing_novenas.add((title, started))
             imported["novenas"] += 1
 
+        existing_prayer_entries = {
+            (e.date, e.title, e.text) for e in service.journal.list_prayer_entries(limit=1000)
+        }
+        for item in sections["prayer_journal"][:1000]:
+            if not isinstance(item, dict):
+                continue
+            title = str(item.get("title") or "").strip()
+            text = str(item.get("text") or "").strip()
+            entry_date = str(item.get("date") or dt.date.today().isoformat())
+            prayer_key = (entry_date, title, text)
+            if not title or not text or prayer_key in existing_prayer_entries:
+                continue
+            service.journal.add_prayer_entry(
+                title=title,
+                text=text,
+                category=str(item.get("category") or "gratitude"),
+                date=entry_date,
+                is_answered=bool(item.get("is_answered")),
+            )
+            existing_prayer_entries.add(prayer_key)
+            imported["prayer_journal"] += 1
+
+        existing_custom_prayers = {
+            (p.title, p.text) for p in service.journal.list_custom_prayers(limit=1000)
+        }
+        for item in sections["custom_prayers"][:1000]:
+            if not isinstance(item, dict):
+                continue
+            title = str(item.get("title") or "").strip()
+            text = str(item.get("text") or "").strip()
+            if not title or not text or (title, text) in existing_custom_prayers:
+                continue
+            service.journal.add_custom_prayer(
+                title=title,
+                text=text,
+                latin_text=str(item.get("latin_text") or ""),
+            )
+            existing_custom_prayers.add((title, text))
+            imported["custom_prayers"] += 1
+
         return {"status": "imported", "imported": imported}
 
     @application.patch("/api/v1/memory/{entry_id}")
@@ -977,6 +1036,46 @@ def create_app(
         service: CompanionService = Depends(get_service),
     ) -> dict[str, Any]:
         return build_prayer_rhythm(service.journal, days=days).to_dict()
+
+    @application.get("/api/v1/streaks")
+    def get_prayer_streaks(
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        return build_streak_status(service.journal).to_dict()
+
+    @application.get("/api/v1/prayer-journal")
+    def list_prayer_journal(
+        category: str | None = Query(default=None, max_length=32),
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        entries = service.journal.list_prayer_entries(category=category)
+        return {"total": len(entries), "entries": [asdict(entry) for entry in entries]}
+
+    @application.post("/api/v1/prayer-journal")
+    def create_prayer_journal_entry(
+        payload: PrayerJournalEntryCreateRequest,
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        try:
+            entry = service.journal.add_prayer_entry(
+                title=payload.title,
+                text=payload.text,
+                category=payload.category,
+                date=payload.date.isoformat() if payload.date else None,
+                is_answered=payload.is_answered,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return asdict(entry)
+
+    @application.delete("/api/v1/prayer-journal/{entry_id}")
+    def delete_prayer_journal_entry(
+        entry_id: int,
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        if not service.journal.delete_prayer_entry(entry_id):
+            raise HTTPException(status_code=404, detail=f"Prayer journal entry {entry_id} not found.")
+        return {"status": "deleted", "id": entry_id}
 
     @application.delete("/api/v1/memory/{entry_id}")
     def delete_memory_entry(

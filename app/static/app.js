@@ -37,6 +37,8 @@ const state = {
   novenas: [],
   intentions: [],
   rhythm: null,
+  streak: null,
+  prayerEntries: [],
   calendarObligations: {},
 };
 
@@ -213,6 +215,14 @@ const els = {
   novenaCustomPrayer: document.getElementById("novena-custom-prayer"),
   rhythmStrip: document.getElementById("rhythm-strip"),
   rhythmTitle: document.getElementById("rhythm-title"),
+  streakBanner: document.getElementById("streak-banner"),
+  milestonesList: document.getElementById("milestones-list"),
+  prayerJournalForm: document.getElementById("prayer-journal-form"),
+  prayerJournalTitle: document.getElementById("prayer-journal-title"),
+  prayerJournalText: document.getElementById("prayer-journal-text"),
+  prayerJournalAnswered: document.getElementById("prayer-journal-answered"),
+  prayerJournalCount: document.getElementById("prayer-journal-count"),
+  prayerJournalList: document.getElementById("prayer-journal-list"),
   fullBackupInput: document.getElementById("full-backup-input"),
   ntPlanProgressLabel: document.getElementById("nt-plan-progress-label"),
   ntPlanProgressBar: document.getElementById("nt-plan-progress-bar"),
@@ -1419,6 +1429,68 @@ async function loadRhythm() {
   }
 }
 
+async function loadStreaks() {
+  if (!els.streakBanner) return;
+  try {
+    const data = await cachedJson("/api/v1/streaks");
+    state.streak = data;
+    const current = data.current_streak;
+    const longest = data.longest_streak;
+    const next = data.next_milestone;
+    els.streakBanner.textContent =
+      current > 0
+        ? `Current: ${current} day${current === 1 ? "" : "s"} • Longest: ${longest} day${longest === 1 ? "" : "s"}` +
+          (next ? ` • Next milestone: ${next} days` : " • Every milestone reached")
+        : `Longest: ${longest} day${longest === 1 ? "" : "s"} • Today is a fresh beginning` +
+          (next ? ` • Next milestone: ${next} days` : "");
+
+    if (els.milestonesList) {
+      els.milestonesList.innerHTML = (data.milestones || [])
+        .map(
+          (m) => `
+          <span class="theme-badge milestone-badge ${m.reached ? "reached" : ""}" title="${escapeHtml(m.title)}">
+            ${m.reached ? "★" : "☆"} ${m.days} days
+          </span>`
+        )
+        .join("");
+    }
+  } catch {
+    // Non-blocking
+  }
+}
+
+async function loadPrayerJournal() {
+  if (!els.prayerJournalList) return;
+  try {
+    const data = await cachedJson("/api/v1/prayer-journal");
+    state.prayerEntries = data.entries || [];
+    if (els.prayerJournalCount) {
+      els.prayerJournalCount.textContent = `${state.prayerEntries.length} saved`;
+    }
+    els.prayerJournalList.innerHTML = state.prayerEntries.length
+      ? state.prayerEntries
+          .map(
+            (entry) => `
+          <details class="reading-item">
+            <summary>
+              <span>${entry.is_answered ? "★ " : ""}${escapeHtml(entry.title)}</span>
+              <span class="reading-citation">${escapeHtml(entry.date)} &bull; ${escapeHtml(entry.category)}</span>
+            </summary>
+            <div class="reading-text">
+              <p style="margin:0 0 0.5rem; white-space:pre-line;">${escapeHtml(entry.text)}</p>
+              <button type="button" class="btn-ghost btn-delete-prayer-entry" data-id="${entry.id}">
+                Remove
+              </button>
+            </div>
+          </details>`
+          )
+          .join("")
+      : `<p class="muted-placeholder">No graces recorded yet. Write down one small thing you noticed God do.</p>`;
+  } catch {
+    // Non-blocking
+  }
+}
+
 async function clearSeasonMemory() {
   await fetch("/api/v1/memory", { method: "DELETE" });
   await loadSeasonMemory();
@@ -1908,6 +1980,45 @@ function bindEvents() {
         () => loadBookmarks(els.bookmarksSearchInput.value.trim()),
         250
       );
+    });
+  }
+
+  if (els.prayerJournalForm) {
+    els.prayerJournalForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const title = (els.prayerJournalTitle?.value || "").trim();
+      const text = (els.prayerJournalText?.value || "").trim();
+      if (title.length < 2 || text.length < 2) {
+        showToast("Give the entry a title and a few words.", "error");
+        return;
+      }
+      const res = await fetch("/api/v1/prayer-journal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title,
+          text,
+          is_answered: Boolean(els.prayerJournalAnswered?.checked),
+        }),
+      });
+      if (res.ok) {
+        els.prayerJournalTitle.value = "";
+        els.prayerJournalText.value = "";
+        if (els.prayerJournalAnswered) els.prayerJournalAnswered.checked = false;
+        await loadPrayerJournal();
+        showToast("Grace saved to your journal.", "success");
+      } else {
+        showToast("Could not save the entry.", "error");
+      }
+    });
+  }
+
+  if (els.prayerJournalList) {
+    els.prayerJournalList.addEventListener("click", async (event) => {
+      const btn = event.target.closest(".btn-delete-prayer-entry");
+      if (!btn) return;
+      await fetch(`/api/v1/prayer-journal/${btn.dataset.id}`, { method: "DELETE" });
+      await loadPrayerJournal();
     });
   }
 
@@ -3517,6 +3628,8 @@ async function init() {
     loadLitanies(),
     loadCustomPrayers(),
     loadRhythm(),
+    loadStreaks(),
+    loadPrayerJournal(),
   ]);
   renderTodayGlance();
 }

@@ -4,6 +4,18 @@ All notable changes to Cor ad Cor are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.18.0] - 2026-12-24
+
+### Added
+
+- **Gentle devotional streaks & milestones** (`GET /api/v1/streaks`): current/longest
+  streaks and five milestones (3, 7, 30, 100, 365 days) alongside the rhythm strip,
+  wording that never shames an unfinished day.
+- **Prayer Journal** (`GET/POST/DELETE /api/v1/prayer-journal`): record graces and
+  answered prayers, included in the rhythm and full backup restore.
+- **Telegram `/grace` and `/graces`** commands for quick grace notes.
+- Full backup now also covers prayer-journal entries and custom prayers.
+
 ## [0.17.0] - 2026-12-22
 
 ### Added
