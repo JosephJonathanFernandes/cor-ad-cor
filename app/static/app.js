@@ -233,6 +233,20 @@ const els = {
   shortcutsDialog: document.getElementById("shortcuts-dialog"),
   btnShortcuts: document.getElementById("btn-shortcuts"),
   btnCloseShortcuts: document.getElementById("btn-close-shortcuts"),
+  btnSearch: document.getElementById("btn-search"),
+  searchDialog: document.getElementById("search-dialog"),
+  btnCloseSearch: document.getElementById("btn-close-search"),
+  globalSearchInput: document.getElementById("global-search-input"),
+  globalSearchResults: document.getElementById("global-search-results"),
+  prayerRuleList: document.getElementById("prayer-rule-list"),
+  prayerRuleProgress: document.getElementById("prayer-rule-progress"),
+  prayerRuleInput: document.getElementById("prayer-rule-input"),
+  btnSavePrayerRule: document.getElementById("btn-save-prayer-rule"),
+  btnResetPrayerRule: document.getElementById("btn-reset-prayer-rule"),
+  reviewTitle: document.getElementById("review-title"),
+  reviewStats: document.getElementById("review-stats"),
+  reviewThemes: document.getElementById("review-themes"),
+  reviewClosing: document.getElementById("review-closing"),
   walkthroughProgress: document.getElementById("walkthrough-progress"),
   walkthroughTitle: document.getElementById("walkthrough-title"),
   walkthroughBody: document.getElementById("walkthrough-body"),
@@ -841,6 +855,13 @@ async function checkEngineHealth() {
   } catch {
     els.engineStatus.textContent = "Server unreachable";
   }
+}
+
+function openGlobalSearch() {
+  if (!els.searchDialog) return;
+  if (typeof els.searchDialog.showModal === "function") els.searchDialog.showModal();
+  else els.searchDialog.hidden = false;
+  els.globalSearchInput?.focus();
 }
 
 function renderTodayGlance() {
@@ -1459,6 +1480,109 @@ async function loadStreaks() {
   }
 }
 
+async function loadPrayerRule() {
+  if (!els.prayerRuleList) return;
+  try {
+    const data = await cachedJson(`/api/v1/prayer-rule?date=${encodeURIComponent(state.date)}`);
+    if (els.prayerRuleProgress) {
+      els.prayerRuleProgress.textContent = `${data.done} / ${data.total} today`;
+    }
+    els.prayerRuleList.innerHTML = (data.practices || [])
+      .map((practice) => {
+        const checked = (data.completed || []).includes(practice);
+        return `
+          <label class="rule-item ${checked ? "done" : ""}">
+            <input type="checkbox" data-practice="${escapeHtml(practice)}" ${checked ? "checked" : ""} />
+            <span>${escapeHtml(practice)}</span>
+          </label>`;
+      })
+      .join("");
+    if (els.prayerRuleInput) els.prayerRuleInput.value = (data.practices || []).join("\n");
+  } catch {
+    // Non-blocking
+  }
+}
+
+async function savePrayerRule(practices) {
+  const res = await fetch("/api/v1/prayer-rule", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ practices }),
+  });
+  if (res.ok) {
+    await loadPrayerRule();
+    showToast("Prayer rule saved.", "success");
+  } else {
+    showToast("Could not save the prayer rule.", "error");
+  }
+}
+
+async function loadAnnualReview() {
+  if (!els.reviewStats) return;
+  try {
+    const year = Number((state.date || "").slice(0, 4)) || new Date().getFullYear();
+    const data = await cachedJson(`/api/v1/review?year=${year}`);
+    if (els.reviewTitle) els.reviewTitle.textContent = `${year} in Review`;
+    const stats = [
+      ["Reflections", data.reflections],
+      ["Days in prayer", data.active_days],
+      ["Longest streak", data.longest_streak],
+      ["Graces recorded", data.graces],
+      ["Intentions answered", data.answered_intentions],
+      ["Bookmarks", data.bookmarks],
+      ["Novenas completed", data.novenas_completed],
+      ["Milestones", (data.milestones_reached || []).length],
+    ];
+    els.reviewStats.innerHTML = stats
+      .map(
+        ([label, value]) => `
+        <div class="review-stat">
+          <strong>${Number(value)}</strong>
+          <span>${escapeHtml(label)}</span>
+        </div>`
+      )
+      .join("");
+    els.reviewThemes.innerHTML = (data.top_themes || []).length
+      ? (data.top_themes || [])
+          .map((t) => `<span class="theme-badge">${escapeHtml(t.theme)} &times;${t.count}</span>`)
+          .join("")
+      : `<span class="muted-placeholder">No recurring themes recorded this year yet.</span>`;
+    if (els.reviewClosing) els.reviewClosing.textContent = data.closing || "";
+  } catch {
+    // Non-blocking
+  }
+}
+
+async function runGlobalSearch() {
+  if (!els.globalSearchResults) return;
+  const q = (els.globalSearchInput?.value || "").trim();
+  if (q.length < 2) {
+    els.globalSearchResults.innerHTML = `<p class="muted-placeholder">Type at least two characters to search your saved data.</p>`;
+    return;
+  }
+  try {
+    const data = await cachedJson(`/api/v1/search?q=${encodeURIComponent(q)}`);
+    const results = data.results || [];
+    els.globalSearchResults.innerHTML = results.length
+      ? results
+          .map(
+            (item) => `
+          <div class="search-result-item">
+            <div class="search-result-title">
+              <span class="theme-badge">${escapeHtml(item.kind)}</span>
+              <strong>${escapeHtml(item.title)}</strong>
+              <span class="memory-entry-meta">${escapeHtml(item.date)}</span>
+            </div>
+            <p>${escapeHtml(item.excerpt)}</p>
+          </div>`
+          )
+          .join("")
+      : `<p class="muted-placeholder">Nothing matched "${escapeHtml(q)}".</p>`;
+  } catch {
+    els.globalSearchResults.innerHTML = `<p class="muted-placeholder">Search is unavailable offline right now.</p>`;
+  }
+}
+
 async function loadPrayerJournal() {
   if (!els.prayerJournalList) return;
   try {
@@ -1545,6 +1669,9 @@ function switchTab(target) {
   if (target === "confession") {
     loadSeasonMemory();
     loadRhythm();
+    loadPrayerRule();
+    loadStreaks();
+    loadAnnualReview();
   }
 }
 
@@ -2463,6 +2590,53 @@ function bindEvents() {
   if (els.btnShortcuts) {
     els.btnShortcuts.addEventListener("click", openShortcuts);
   }
+  if (els.btnSearch) {
+    els.btnSearch.addEventListener("click", openGlobalSearch);
+  }
+  if (els.btnCloseSearch) {
+    els.btnCloseSearch.addEventListener("click", () => els.searchDialog?.close());
+  }
+  if (els.globalSearchInput) {
+    let searchTimer = null;
+    els.globalSearchInput.addEventListener("input", () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(runGlobalSearch, 250);
+    });
+  }
+
+  if (els.prayerRuleList) {
+    els.prayerRuleList.addEventListener("change", async (event) => {
+      const box = event.target.closest("input[data-practice]");
+      if (!box) return;
+      await fetch("/api/v1/prayer-rule", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          date: state.date,
+          practice: box.dataset.practice,
+          completed: box.checked,
+        }),
+      });
+      await loadPrayerRule();
+    });
+  }
+  if (els.btnSavePrayerRule) {
+    els.btnSavePrayerRule.addEventListener("click", () => {
+      const lines = (els.prayerRuleInput?.value || "")
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .slice(0, 8);
+      if (lines.length === 0) {
+        showToast("Keep at least one practice in your rule.", "error");
+        return;
+      }
+      savePrayerRule(lines);
+    });
+  }
+  if (els.btnResetPrayerRule) {
+    els.btnResetPrayerRule.addEventListener("click", () => savePrayerRule([]));
+  }
   if (els.btnCloseShortcuts) {
     els.btnCloseShortcuts.addEventListener("click", () => els.shortcutsDialog?.close());
   }
@@ -2638,6 +2812,11 @@ function bindEvents() {
     if (e.key === "?") {
       e.preventDefault();
       openShortcuts();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      openGlobalSearch();
       return;
     }
     if (e.key === "[" || e.key === "]") {
@@ -3630,6 +3809,8 @@ async function init() {
     loadRhythm(),
     loadStreaks(),
     loadPrayerJournal(),
+    loadPrayerRule(),
+    loadAnnualReview(),
   ]);
   renderTodayGlance();
 }

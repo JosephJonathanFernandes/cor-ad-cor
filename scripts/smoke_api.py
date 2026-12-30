@@ -196,6 +196,12 @@ with tempfile.TemporaryDirectory() as tmp:
             "GET /api/v1/prayer-journal",
             lambda: c.get("/api/v1/prayer-journal").raise_for_status(),
         )
+        check(
+            "GET /api/v1/search",
+            lambda: c.get("/api/v1/search", params={"q": "peace"}).raise_for_status(),
+        )
+        check("GET /api/v1/prayer-rule", lambda: c.get("/api/v1/prayer-rule").raise_for_status())
+        check("GET /api/v1/review", lambda: c.get("/api/v1/review").raise_for_status())
         check("GET /api/v1/memory", lambda: c.get("/api/v1/memory").raise_for_status())
         check(
             "GET /api/v1/memory/export",
@@ -441,6 +447,26 @@ with tempfile.TemporaryDirectory() as tmp:
                 c.delete(f"/api/v1/intentions/{item['id']}").raise_for_status()
 
         check("full backup export/import (dedupe)", full_backup_roundtrip)
+
+        # --- Unified search, prayer rule, and annual review ---
+        def rule_roundtrip() -> None:
+            updated = c.put(
+                "/api/v1/prayer-rule",
+                json={
+                    "date": "2026-12-29",
+                    "practice": "Morning offering",
+                    "completed": True,
+                },
+            )
+            updated.raise_for_status()
+            if "Morning offering" not in updated.json()["completed"]:
+                raise RuntimeError("practice was not checked")
+            c.put(
+                "/api/v1/prayer-rule",
+                json={"date": "2026-12-29", "practice": "Morning offering", "completed": False},
+            ).raise_for_status()
+
+        check("prayer rule check/uncheck", rule_roundtrip)
 
 failed = [r for r in results if r[1] == "FAIL"]
 for name, status, detail in results:

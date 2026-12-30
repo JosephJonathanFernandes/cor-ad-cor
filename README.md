@@ -94,6 +94,8 @@ flowchart LR
   - **Confession-list builder** from the Examination, **Rosary mystery sync** with guided prayer detail, a **TTS voice picker**, **Bible chapter stepping**, and **offline-cache management**.
 - **0.18.0 — Graces & Milestones:**
   - **Prayer Journal** for graces and answered prayers (web + Telegram `/grace`, `/graces`) and **gentle devotional streaks/milestones** (`/api/v1/streaks`).
+- **0.19.0 — Search, Rule & Review:**
+  - **Unified personal search** (`Ctrl+K`), a customizable **Daily Prayer Rule** checklist, and a gratitude-filled **Year in Review** (`/review` on Telegram).
 
 ## Quickstart
 

@@ -96,6 +96,7 @@
             <div class="settings-row">
               <span class="settings-label">App</span>
               <div class="action-row">
+                <button type="button" class="btn-ghost" id="btn-search">Search Everything</button>
                 <button type="button" class="btn-ghost" id="btn-shortcuts">Shortcuts</button>
                 <button type="button" class="btn-ghost" id="btn-install-app" hidden>Install Cor ad Cor</button>
                 <button type="button" class="btn-ghost" id="btn-reset-prefs">Reset preferences</button>
@@ -807,6 +808,18 @@
             <div id="prayer-journal-list" class="readings-list" style="margin-top:0.7rem;"></div>
           </div>
 
+          <div class="memory-dashboard" id="review-card" style="margin-top:1.4rem;">
+            <div class="memory-header">
+              <div>
+                <span class="panel-eyebrow">Looking Back with Gratitude</span>
+                <h3 class="memory-title" id="review-title">Year in Review</h3>
+              </div>
+            </div>
+            <div id="review-stats" class="review-stats"></div>
+            <div id="review-themes" class="memory-themes-bar" style="margin-top:0.5rem;"></div>
+            <p class="panel-hint" id="review-closing" style="margin:0.6rem 0 0;"></p>
+          </div>
+
           <div class="memory-dashboard" id="marian-antiphon-card" style="margin-top:1.4rem;">
             <span class="panel-eyebrow">Compline Seasonal Antiphon</span>
             <h3 class="memory-title" id="marian-antiphon-title">Salve Regina</h3>
@@ -822,6 +835,33 @@
               View recurring spiritual patterns from your local opt-in reflections across this liturgical season,
               and prepare a non-scrupulous Examination of Conscience before meeting a priest in Confession.
             </p>
+          </div>
+
+          <div class="panel-card" id="prayer-rule-card" style="margin-bottom:1.2rem;">
+            <div class="panel-header">
+              <div>
+                <span class="panel-eyebrow">A Simple Rule of Life</span>
+                <h2 class="panel-title">My Daily Prayer Rule</h2>
+              </div>
+              <span class="panel-hint" id="prayer-rule-progress"></span>
+            </div>
+            <p class="panel-hint" style="margin-top:0;">
+              A gentle checklist to shape the day. Keep it, edit it, or leave it — nothing is scored.
+            </p>
+            <div id="prayer-rule-list" class="prayer-rule-list"></div>
+            <details class="reading-item" style="margin-top:0.6rem;">
+              <summary><span>Customize my rule</span></summary>
+              <div class="reading-text">
+                <label class="examen-field">
+                  <span class="examen-label">One practice per line (up to 8)</span>
+                  <textarea id="prayer-rule-input" rows="5" maxlength="800"></textarea>
+                </label>
+                <div class="action-row" style="margin-top:0.4rem;">
+                  <button type="button" class="btn-secondary" id="btn-save-prayer-rule">Save My Rule</button>
+                  <button type="button" class="btn-ghost" id="btn-reset-prayer-rule">Restore Default</button>
+                </div>
+              </div>
+            </details>
           </div>
 
           <div class="memory-dashboard" id="rhythm-dashboard" style="margin-bottom:1.2rem;">
@@ -1076,12 +1116,29 @@
     </p>
   </footer>
 
+  <dialog id="search-dialog" class="shortcuts-dialog" aria-label="Search your saved data" style="width:min(560px, 92vw);">
+    <div class="memory-header">
+      <h3 class="memory-title">Search Everything</h3>
+      <button type="button" class="btn-ghost" id="btn-close-search">Close</button>
+    </div>
+    <input
+      type="search"
+      id="global-search-input"
+      class="inline-search"
+      style="width:100%; margin:0.7rem 0;"
+      placeholder="Search reflections, bookmarks, intentions, graces, prayers..."
+      aria-label="Search all saved data"
+    />
+    <div id="global-search-results" class="readings-list" style="max-height:55vh; overflow-y:auto;"></div>
+  </dialog>
+
   <dialog id="shortcuts-dialog" class="shortcuts-dialog" aria-label="Keyboard shortcuts">
     <h3 class="memory-title">Keyboard Shortcuts</h3>
     <ul class="shortcuts-list">
       <li><kbd>1</kbd>–<kbd>5</kbd> Switch companion tabs</li>
       <li><kbd>[</kbd> / <kbd>]</kbd> Switch source tabs</li>
       <li><kbd>Alt</kbd> + <kbd>T</kbd> Toggle Evening Vigil / Morning Light</li>
+      <li><kbd>Ctrl</kbd> + <kbd>K</kbd> Search everything</li>
       <li><kbd>?</kbd> Show this help</li>
     </ul>
     <div class="action-row">

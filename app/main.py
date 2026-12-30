@@ -49,7 +49,10 @@ from app.services.ccc_plan import PLAN_NAME, build_ccc_plan_day
 from app.services.companion import CompanionReply, CompanionService
 from app.services.nt_plan import PLAN_NAME as NT_PLAN_NAME
 from app.services.nt_plan import build_nt_plan_day
+from app.services.prayer_rule import DEFAULT_PRACTICES, load_prayer_rule
+from app.services.review import build_annual_review
 from app.services.rhythm import build_prayer_rhythm
+from app.services.search import search_personal_data
 from app.services.streaks import build_streak_status
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -141,6 +144,15 @@ class JournalEntryUpdateRequest(BaseModel):
     user_note: str | None = Field(default=None, max_length=1500)
     consolation: str | None = Field(default=None, max_length=1500)
     desolation: str | None = Field(default=None, max_length=1500)
+
+
+class PrayerRuleUpdateRequest(BaseModel):
+    """Payload for saving a custom prayer rule or marking a practice complete."""
+
+    practices: list[str] | None = Field(default=None, max_length=8)
+    practice: str | None = Field(default=None, min_length=2, max_length=80)
+    completed: bool = True
+    date: dt.date | None = None
 
 
 class PrayerJournalEntryCreateRequest(BaseModel):
@@ -1036,6 +1048,44 @@ def create_app(
         service: CompanionService = Depends(get_service),
     ) -> dict[str, Any]:
         return build_prayer_rhythm(service.journal, days=days).to_dict()
+
+    @application.get("/api/v1/search")
+    def search_personal(
+        q: str = Query(..., min_length=2, max_length=120),
+        limit: int = Query(default=40, ge=1, le=100),
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        results = search_personal_data(service.journal, q, limit=limit)
+        return {"query": q, "total": len(results), "results": [r.to_dict() for r in results]}
+
+    @application.get("/api/v1/prayer-rule")
+    def get_prayer_rule(
+        date: dt.date | None = Query(default=None),
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        return load_prayer_rule(service.journal, target_date=date).to_dict()
+
+    @application.put("/api/v1/prayer-rule")
+    def update_prayer_rule(
+        payload: PrayerRuleUpdateRequest,
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        target = payload.date or dt.date.today()
+        key = target.isoformat()
+        if payload.practices is not None:
+            cleaned = [p.strip()[:80] for p in payload.practices if p.strip()][:8]
+            practices = cleaned or list(DEFAULT_PRACTICES)
+            service.journal.set_prayer_rule_practices(practices)
+        if payload.practice:
+            service.journal.set_prayer_rule_practice(key, payload.practice, payload.completed)
+        return load_prayer_rule(service.journal, target_date=target).to_dict()
+
+    @application.get("/api/v1/review")
+    def get_annual_review(
+        year: int | None = Query(default=None, ge=1970, le=2100),
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        return build_annual_review(service.journal, year or dt.date.today().year)
 
     @application.get("/api/v1/streaks")
     def get_prayer_streaks(

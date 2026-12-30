@@ -4,6 +4,17 @@ All notable changes to Cor ad Cor are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.19.0] - 2026-12-30
+
+### Added
+
+- **Unified personal search** (`GET /api/v1/search?q=`): one search across reflections,
+  bookmarks, intentions, novenas, graces, and custom prayers, with a `Ctrl+K` search dialog.
+- **Daily Prayer Rule** (`GET/PUT /api/v1/prayer-rule`): a customizable checklist of up
+  to eight practices with per-day progress that feeds the rhythm and streak views.
+- **Year in Review** (`GET /api/v1/review`, Telegram `/review`): a gratitude-filled annual
+  summary of prayer days, milestones, recurring themes, graces, and answered intentions.
+
 ## [0.18.0] - 2026-12-24
 
 ### Added

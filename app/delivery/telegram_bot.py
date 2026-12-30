@@ -20,6 +20,7 @@ from app.data_sources.scripture import lookup_passage
 from app.delivery.audio import VoiceNoteSynthesizer
 from app.services.ccc_plan import CccPlanDay, build_ccc_plan_day
 from app.services.companion import CompanionService
+from app.services.review import build_annual_review
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +46,7 @@ WELCOME_MESSAGE = (
     "• /intentions — Review your prayer intentions\n"
     "• /grace <title | note> — Record an answered prayer or grace\n"
     "• /graces — Reread your recent graces\n"
+    "• /review — A gratitude-filled look back at this year\n"
     "• /wipe — Clear your saved local season memory (Clean Slate)\n\n"
     "Or simply send any honest sentence about what you're carrying today to bring it alongside today's Mass readings.\n\n"
     "(Pastoral boundary: Cor ad Cor is a prayerful companion, not a substitute for therapy or Confession with a priest.)"
@@ -396,6 +398,29 @@ class TelegramCompanionBot:
                 if intention.note:
                     lines.append(f"    {intention.note}")
             return BotAction(chat_id=chat_id, text="\n".join(lines))
+
+        if lower.startswith("/review"):
+            report = build_annual_review(self.service.journal, dt.date.today().year)
+            raw_themes = report["top_themes"]
+            themes = ", ".join(
+                f"{item['theme']} ({item['count']}x)"
+                for item in (raw_themes if isinstance(raw_themes, list) else [])[:4]
+                if isinstance(item, dict)
+            )
+            return BotAction(
+                chat_id=chat_id,
+                text=(
+                    f"{report['year']} in Review — a quiet account of grace:\n\n"
+                    f"• {report['reflections']} reflections saved\n"
+                    f"• {report['active_days']} days with prayer\n"
+                    f"• Longest stretch: {report['longest_streak']} days\n"
+                    f"• {report['graces']} graces recorded\n"
+                    f"• {report['answered_intentions']} intentions marked answered\n"
+                    f"• {report['novenas_completed']} novenas completed\n\n"
+                    f"Recurring themes: {themes or 'quietly varied'}\n\n"
+                    f"{report['closing']}"
+                ),
+            )
 
         if lower.startswith("/graces"):
             entries = self.service.journal.list_prayer_entries(limit=8)

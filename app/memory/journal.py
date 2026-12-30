@@ -267,6 +267,23 @@ class JournalStore:
             )
             conn.execute(
                 """
+                CREATE TABLE IF NOT EXISTS prayer_rule_settings (
+                    position INTEGER PRIMARY KEY,
+                    practice TEXT NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS prayer_rule_progress (
+                    date TEXT NOT NULL,
+                    practice TEXT NOT NULL,
+                    PRIMARY KEY (date, practice)
+                )
+                """
+            )
+            conn.execute(
+                """
                 CREATE TABLE IF NOT EXISTS reading_plan_progress (
                     plan TEXT NOT NULL,
                     day_key TEXT NOT NULL,
@@ -776,6 +793,56 @@ class JournalStore:
             cursor = conn.execute("DELETE FROM custom_prayers WHERE id = ?", (prayer_id,))
             conn.commit()
             return int(cursor.rowcount or 0) > 0
+
+    def set_prayer_rule_practices(self, practices: list[str]) -> None:
+        """Persist the user's chosen daily prayer rule practices."""
+        with self._connection() as conn:
+            conn.execute("DELETE FROM prayer_rule_settings")
+            conn.executemany(
+                "INSERT INTO prayer_rule_settings (position, practice) VALUES (?, ?)",
+                list(enumerate(practices, start=1)),
+            )
+            conn.commit()
+
+    def get_prayer_rule_practices(self) -> list[str]:
+        """Return the saved prayer rule, or an empty list when using defaults."""
+        with self._connection() as conn:
+            rows = conn.execute(
+                "SELECT practice FROM prayer_rule_settings ORDER BY position"
+            ).fetchall()
+        return [str(row["practice"]) for row in rows]
+
+    def set_prayer_rule_practice(
+        self,
+        date_key: str,
+        practice: str,
+        completed: bool,
+    ) -> None:
+        """Record whether one practice in the daily prayer rule was prayed."""
+        with self._connection() as conn:
+            if completed:
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO prayer_rule_progress (date, practice)
+                    VALUES (?, ?)
+                    """,
+                    (date_key, practice.strip()),
+                )
+            else:
+                conn.execute(
+                    "DELETE FROM prayer_rule_progress WHERE date = ? AND practice = ?",
+                    (date_key, practice.strip()),
+                )
+            conn.commit()
+
+    def list_prayer_rule_practices(self, date_key: str) -> list[str]:
+        """Return the practices completed on a given date."""
+        with self._connection() as conn:
+            rows = conn.execute(
+                "SELECT practice FROM prayer_rule_progress WHERE date = ? ORDER BY practice",
+                (date_key,),
+            ).fetchall()
+        return [str(row["practice"]) for row in rows]
 
     def set_plan_day(self, plan: str, day_key: str, completed: bool) -> None:
         """Record or clear completion of one day in a named reading plan."""

@@ -938,6 +938,81 @@ button:disabled {
   color: var(--accent-primary);
 }
 
+.prayer-rule-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: 0.55rem;
+}
+
+.rule-item {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border-color);
+  border-radius: 7px;
+  background: var(--bg-subtle);
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.rule-item.done span {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.review-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
+.review-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.5rem 0.35rem;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-subtle);
+}
+
+.review-stat strong {
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  color: var(--accent-primary);
+}
+
+.review-stat span {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.search-result-item {
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  margin-bottom: 0.45rem;
+}
+
+.search-result-title {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  font-size: 0.86rem;
+}
+
+.search-result-item p {
+  margin: 0.3rem 0 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
 .rhythm-strip {
   display: flex;
   gap: 0.35rem;
