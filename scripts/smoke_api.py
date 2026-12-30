@@ -202,6 +202,28 @@ with tempfile.TemporaryDirectory() as tmp:
         )
         check("GET /api/v1/prayer-rule", lambda: c.get("/api/v1/prayer-rule").raise_for_status())
         check("GET /api/v1/review", lambda: c.get("/api/v1/review").raise_for_status())
+        check(
+            "GET /api/v1/day/verse",
+            lambda: c.get(
+                "/api/v1/day/verse",
+                params={"date": "2026-12-30", "offline": True},
+            ).raise_for_status(),
+        )
+        check(
+            "GET /api/v1/day/timeline",
+            lambda: c.get(
+                "/api/v1/day/timeline",
+                params={"date": "2026-12-30", "offline": True},
+            ).raise_for_status(),
+        )
+        check(
+            "GET /api/v1/day/pack",
+            lambda: c.get(
+                "/api/v1/day/pack",
+                params={"date": "2026-12-30", "offline": True},
+            ).raise_for_status(),
+        )
+        check("GET /api/v1/data/summary", lambda: c.get("/api/v1/data/summary").raise_for_status())
         check("GET /api/v1/memory", lambda: c.get("/api/v1/memory").raise_for_status())
         check(
             "GET /api/v1/memory/export",
@@ -467,6 +489,17 @@ with tempfile.TemporaryDirectory() as tmp:
             ).raise_for_status()
 
         check("prayer rule check/uncheck", rule_roundtrip)
+
+        def wipe_roundtrip() -> None:
+            c.post("/api/v1/intentions", json={"text": "Wipe verification"}).raise_for_status()
+            summary = c.get("/api/v1/data/summary").json()
+            if summary["total"] < 1:
+                raise RuntimeError("summary did not count the new intention")
+            c.delete("/api/v1/data").raise_for_status()
+            if c.get("/api/v1/data/summary").json()["total"] != 0:
+                raise RuntimeError("wipe did not clear all data")
+
+        check("full personal data wipe", wipe_roundtrip)
 
 failed = [r for r in results if r[1] == "FAIL"]
 for name, status, detail in results:

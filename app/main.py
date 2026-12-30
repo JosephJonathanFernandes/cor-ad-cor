@@ -47,6 +47,7 @@ from app.middleware import SecurityAndRateLimitMiddleware
 from app.rag.catechism import CatechismHit
 from app.services.ccc_plan import PLAN_NAME, build_ccc_plan_day
 from app.services.companion import CompanionReply, CompanionService
+from app.services.day_journey import build_day_timeline, verse_of_the_day
 from app.services.nt_plan import PLAN_NAME as NT_PLAN_NAME
 from app.services.nt_plan import build_nt_plan_day
 from app.services.prayer_rule import DEFAULT_PRACTICES, load_prayer_rule
@@ -368,6 +369,53 @@ def create_app(
     @application.get("/api/v1/rosary")
     def get_daily_rosary(date: dt.date | None = Query(default=None)) -> dict[str, Any]:
         return get_rosary_for_date(date).to_dict()
+
+    @application.get("/api/v1/day/verse")
+    def get_verse_of_the_day(
+        date: dt.date | None = Query(default=None),
+        offline: bool = Query(default=False),
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        day, hits = service.liturgy_context(target_date=date, offline=offline, ccc_k=3)
+        return verse_of_the_day(day, hits)
+
+    @application.get("/api/v1/day/timeline")
+    def get_day_timeline(
+        date: dt.date | None = Query(default=None),
+        offline: bool = Query(default=False),
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        day = service.get_day(date, offline=offline)
+        return build_day_timeline(day=day)
+
+    @application.get("/api/v1/day/pack")
+    def get_offline_day_pack(
+        date: dt.date | None = Query(default=None),
+        offline: bool = Query(default=False),
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        """One compact response containing everything needed to pray today offline."""
+        target = date or dt.date.today()
+        day, ccc_hits = service.liturgy_context(target_date=target, offline=offline, ccc_k=4)
+        params = {"date": target.isoformat(), "offline": offline}
+        return {
+            "date": target.isoformat(),
+            "liturgy": day.model_dump(),
+            "season_guide": get_season_guide(day.season, day.colour).to_dict(),
+            "ccc_citations": _serialize_ccc_hits(ccc_hits),
+            "rosary": get_rosary_for_date(target).to_dict(),
+            "verse": verse_of_the_day(day, ccc_hits),
+            "timeline": build_day_timeline(day=day),
+            "calendar": get_liturgical_month(
+                target.year,
+                target.month,
+                cache_dir=service.settings.data_dir / "cache",
+                offline=offline,
+            ),
+            "ccc_plan": build_ccc_plan_day(service.ccc_index, service.journal, target).to_dict(),
+            "nt_plan": build_nt_plan_day(service.journal, target).to_dict(),
+            "params": params,
+        }
 
     @application.get("/api/v1/prayers")
     def get_prayers(moment: str | None = Query(default=None)) -> dict[str, Any]:
@@ -854,6 +902,53 @@ def create_app(
             content=payload,
             headers={"Content-Disposition": 'attachment; filename="cor_ad_cor_full_backup.json"'},
         )
+
+    @application.get("/api/v1/data/summary")
+    def get_local_data_summary(
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        journal = service.journal
+        counts = {
+            "reflections": len(journal.list_entries(limit=1000)),
+            "bookmarks": len(journal.list_bookmarks(limit=1000)),
+            "intentions": len(journal.list_intentions(limit=1000)),
+            "novenas": len(journal.list_novenas(limit=1000)),
+            "prayer_journal": len(journal.list_prayer_entries(limit=1000)),
+            "custom_prayers": len(journal.list_custom_prayers(limit=1000)),
+        }
+        with journal._connection() as conn:
+            counts["reading_plan_days"] = int(
+                conn.execute("SELECT COUNT(*) AS n FROM reading_plan_progress").fetchone()["n"]
+            )
+            counts["prayer_rule_days"] = int(
+                conn.execute("SELECT COUNT(DISTINCT date) AS n FROM prayer_rule_progress").fetchone()["n"]
+            )
+        return {"total": sum(counts.values()), "counts": counts, "storage": "local SQLite"}
+
+    @application.delete("/api/v1/data")
+    def wipe_all_personal_data(
+        service: CompanionService = Depends(get_service),
+    ) -> dict[str, Any]:
+        """Delete every locally stored personal record across all tables."""
+        journal = service.journal
+        with journal._connection() as conn:
+            deleted: dict[str, int] = {}
+            tables = (
+                "journal_entries",
+                "bookmarks",
+                "prayer_intentions",
+                "novenas",
+                "prayer_journal",
+                "custom_prayers",
+                "reading_plan_progress",
+                "prayer_rule_progress",
+                "prayer_rule_settings",
+            )
+            for table in tables:
+                cursor = conn.execute(f"DELETE FROM {table}")  # noqa: S608 - fixed literal tuple above
+                deleted[table] = int(cursor.rowcount or 0)
+            conn.commit()
+        return {"status": "wiped", "deleted": deleted}
 
     @application.post("/api/v1/data/import")
     def import_all_local_data(

@@ -4,6 +4,19 @@ All notable changes to Cor ad Cor are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.20.0] - 2026-12-30
+
+### Added
+
+- **Verse of the Day** (`GET /api/v1/day/verse`) drawn from today's Gospel (or a CCC
+  anchor) with copy and quote-card actions.
+- **Daily Spiritual Timeline** (`GET /api/v1/day/timeline`): six gentle prayer moments
+  with the current and next moment marked.
+- **One-click Offline Day Pack** (`GET /api/v1/day/pack`) plus a "Save Today" button
+  that warms every needed API response in IndexedDB.
+- **Full personal data wipe** (`DELETE /api/v1/data`) and a local data summary
+  (`GET /api/v1/data/summary`) with a confirmed "Delete All My Data" control.
+
 ## [0.19.0] - 2026-12-30
 
 ### Added

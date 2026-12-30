@@ -40,6 +40,7 @@ const state = {
   streak: null,
   prayerEntries: [],
   calendarObligations: {},
+  verse: null,
 };
 
 const ROSARY_PRAYERS = {
@@ -95,6 +96,15 @@ const els = {
   ttsVoiceSelect: document.getElementById("tts-voice-select"),
   offlineCacheStatus: document.getElementById("offline-cache-status"),
   btnClearOfflineCache: document.getElementById("btn-clear-offline-cache"),
+  btnPrepareOffline: document.getElementById("btn-prepare-offline"),
+  dataSummaryStatus: document.getElementById("data-summary-status"),
+  btnWipeAllData: document.getElementById("btn-wipe-all-data"),
+  verseOfDayText: document.getElementById("verse-of-day-text"),
+  verseOfDayRef: document.getElementById("verse-of-day-ref"),
+  verseOfDayActions: document.getElementById("verse-of-day-actions"),
+  btnCopyVerse: document.getElementById("btn-copy-verse"),
+  btnVerseCard: document.getElementById("btn-verse-card"),
+  dayTimeline: document.getElementById("day-timeline"),
   btnBuildConfession: document.getElementById("btn-build-confession"),
   btnClearConfessionDraft: document.getElementById("btn-clear-confession-draft"),
   confessionDraftWrap: document.getElementById("confession-draft-wrap"),
@@ -964,6 +974,50 @@ function renderTodayGlance() {
     : `<span class="muted-placeholder">Loading today's essentials...</span>`;
 }
 
+async function loadVerseAndTimeline() {
+  try {
+    const params = new URLSearchParams({
+      date: state.date,
+      offline: String(state.offline),
+    });
+    const [verse, timeline] = await Promise.all([
+      cachedJson(`/api/v1/day/verse?${params}`),
+      cachedJson(`/api/v1/day/timeline?${params}`),
+    ]);
+    state.verse = verse;
+    if (els.verseOfDayText) els.verseOfDayText.textContent = `“${verse.text}”`;
+    if (els.verseOfDayRef) els.verseOfDayRef.textContent = verse.reference;
+    if (els.verseOfDayActions) els.verseOfDayActions.hidden = false;
+
+    if (els.dayTimeline) {
+      els.dayTimeline.innerHTML = (timeline.moments || [])
+        .map(
+          (m) => `
+          <div class="timeline-item ${m.is_now ? "now" : ""} ${m.is_next ? "next" : ""}">
+            <span class="timeline-time">${escapeHtml(m.time_label)}</span>
+            <div>
+              <strong>${escapeHtml(m.label)}${m.is_now ? " — now" : m.is_next ? " — next" : ""}</strong>
+              <p style="margin:0.15rem 0 0;">${escapeHtml(m.suggestion)}</p>
+            </div>
+          </div>`
+        )
+        .join("");
+    }
+  } catch {
+    // Non-blocking
+  }
+}
+
+async function refreshDataSummary() {
+  if (!els.dataSummaryStatus) return;
+  try {
+    const data = await fetch("/api/v1/data/summary").then((r) => r.json());
+    els.dataSummaryStatus.textContent = `${data.total} items on this device`;
+  } catch {
+    // Non-blocking
+  }
+}
+
 async function loadLiturgyContext() {
   const params = new URLSearchParams({
     date: state.date,
@@ -990,7 +1044,7 @@ async function loadLiturgyContext() {
       els.saintBody.innerHTML = `<p class="muted-placeholder">Saint information is unavailable offline.</p>`;
     }
   }
-  await secondaryLoads;
+  await Promise.all([secondaryLoads, loadVerseAndTimeline()]);
   renderTodayGlance();
 }
 
@@ -1795,7 +1849,10 @@ function bindEvents() {
       const expanded = els.btnSettings.getAttribute("aria-expanded") === "true";
       els.btnSettings.setAttribute("aria-expanded", String(!expanded));
       els.settingsPanel.hidden = expanded;
-      if (!expanded) refreshOfflineCacheStatus();
+      if (!expanded) {
+        refreshOfflineCacheStatus();
+        refreshDataSummary();
+      }
     });
     document.addEventListener("click", (event) => {
       if (els.settingsPanel.hidden || event.target.closest(".settings-wrap")) return;
@@ -1830,6 +1887,91 @@ function bindEvents() {
       await offlineCache.clear();
       await refreshOfflineCacheStatus();
       showToast("Offline cache cleared.", "success");
+    });
+  }
+
+  if (els.btnPrepareOffline) {
+    els.btnPrepareOffline.addEventListener("click", async () => {
+      els.btnPrepareOffline.disabled = true;
+      try {
+        const params = new URLSearchParams({
+          date: state.date,
+          offline: String(state.offline),
+        });
+        const packRes = await fetch(`/api/v1/day/pack?${params}`);
+        if (!packRes.ok) throw new Error("Could not prepare today's offline pack.");
+        const pack = await packRes.json();
+        await offlineCache.set(cacheKeyFor(`/api/v1/day/pack?${params}`), {
+          savedAt: Date.now(),
+          data: pack,
+        });
+        await Promise.all([
+          cachedJson(`/api/v1/liturgy?${params}`),
+          cachedJson(`/api/v1/rosary?date=${state.date}`),
+          cachedJson(`/api/v1/day/verse?${params}`),
+          cachedJson(`/api/v1/day/timeline?${params}`),
+          cachedJson(`/api/v1/devotions/stations`),
+          cachedJson(`/api/v1/devotions/divine-mercy`),
+          cachedJson(`/api/v1/devotions/holy-hour`),
+          cachedJson(`/api/v1/prayers`),
+          cachedJson("/api/v1/bible/books"),
+          cachedJson(`/api/v1/confession/examination`),
+          cachedJson(`/api/v1/ccc/plan?date=${state.date}`),
+          cachedJson(`/api/v1/bible/plan?date=${state.date}`),
+          cachedJson(`/api/v1/calendar?year=${state.date.slice(0, 4)}&month=${Number(state.date.slice(5, 7))}`),
+        ]);
+        await refreshOfflineCacheStatus();
+        showToast("Today is saved for offline prayer.", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      } finally {
+        els.btnPrepareOffline.disabled = false;
+      }
+    });
+  }
+
+  if (els.btnWipeAllData) {
+    els.btnWipeAllData.addEventListener("click", async () => {
+      if (!window.confirm("Permanently delete ALL your reflections, bookmarks, intentions, novenas, graces, custom prayers, and reading progress from this device?")) {
+        return;
+      }
+      const res = await fetch("/api/v1/data", { method: "DELETE" });
+      if (!res.ok) {
+        showToast("Could not delete your data.", "error");
+        return;
+      }
+      await Promise.all([
+        loadSeasonMemory(),
+        loadBookmarks(),
+        loadIntentions(),
+        loadNovenas(),
+        loadPrayerJournal(),
+        loadPrayerRule(),
+        loadRhythm(),
+        loadStreaks(),
+        loadAnnualReview(),
+      ]);
+      await refreshDataSummary();
+      showToast("All personal data has been deleted from this device.", "success");
+    });
+  }
+
+  if (els.btnCopyVerse) {
+    els.btnCopyVerse.addEventListener("click", async () => {
+      if (!state.verse) return;
+      try {
+        await navigator.clipboard.writeText(`${state.verse.text} — ${state.verse.reference}`);
+        showToast("Verse copied.", "success");
+      } catch {
+        showToast("Could not copy the verse.", "error");
+      }
+    });
+  }
+  if (els.btnVerseCard) {
+    els.btnVerseCard.addEventListener("click", async () => {
+      if (!state.verse) return;
+      await downloadQuoteCard(`${state.verse.text}\n\n${state.verse.reference}`, state.date);
+      showToast("Verse card downloaded.", "success");
     });
   }
 

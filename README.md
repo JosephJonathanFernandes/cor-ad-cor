@@ -96,6 +96,8 @@ flowchart LR
   - **Prayer Journal** for graces and answered prayers (web + Telegram `/grace`, `/graces`) and **gentle devotional streaks/milestones** (`/api/v1/streaks`).
 - **0.19.0 — Search, Rule & Review:**
   - **Unified personal search** (`Ctrl+K`), a customizable **Daily Prayer Rule** checklist, and a gratitude-filled **Year in Review** (`/review` on Telegram).
+- **0.20.0 — Today's Journey & Privacy:**
+  - **Verse of the Day**, a six-moment **Daily Spiritual Timeline**, a one-click **Offline Day Pack**, and a confirmed **full personal data wipe** with a local data summary.
 
 ## Quickstart
 

@@ -91,7 +91,15 @@
             <div class="settings-row">
               <span class="settings-label">Offline cache</span>
               <span class="panel-hint" id="offline-cache-status">0 saved responses</span>
-              <button type="button" class="btn-ghost" id="btn-clear-offline-cache">Clear</button>
+              <div class="action-row">
+                <button type="button" class="btn-ghost" id="btn-prepare-offline">Save Today</button>
+                <button type="button" class="btn-ghost" id="btn-clear-offline-cache">Clear</button>
+              </div>
+            </div>
+            <div class="settings-row">
+              <span class="settings-label">Privacy</span>
+              <span class="panel-hint" id="data-summary-status">Local-only</span>
+              <button type="button" class="btn-ghost" id="btn-wipe-all-data">Delete All My Data</button>
             </div>
             <div class="settings-row">
               <span class="settings-label">App</span>
@@ -526,6 +534,19 @@
             <span class="panel-hint" id="today-glance-date"></span>
           </div>
           <div class="today-glance-grid" id="today-glance-grid"></div>
+          <div class="verse-of-day" id="verse-of-day">
+            <span class="panel-eyebrow">Verse of the Day</span>
+            <blockquote id="verse-of-day-text"></blockquote>
+            <div class="action-row" id="verse-of-day-actions" hidden>
+              <span class="panel-hint" id="verse-of-day-ref"></span>
+              <button type="button" class="btn-ghost" id="btn-copy-verse">Copy</button>
+              <button type="button" class="btn-ghost" id="btn-verse-card">Quote Card</button>
+            </div>
+          </div>
+          <details class="reading-item" style="margin-top:0.6rem;">
+            <summary><span>Day's Spiritual Timeline</span><span class="reading-citation">6 moments</span></summary>
+            <div class="reading-text" id="day-timeline"></div>
+          </details>
         </div>
 
         <div class="mode-tabs" role="tablist">

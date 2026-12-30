@@ -921,6 +921,49 @@ button:disabled {
   border-style: dashed;
 }
 
+.verse-of-day {
+  margin-top: 0.75rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--border-color);
+}
+
+.verse-of-day blockquote {
+  margin: 0.35rem 0 0;
+  font-family: var(--font-serif);
+  font-size: 0.94rem;
+  font-style: italic;
+  line-height: 1.5;
+}
+
+.timeline-item {
+  display: flex;
+  gap: 0.65rem;
+  padding: 0.45rem 0.55rem;
+  border-radius: 7px;
+  border-left: 3px solid var(--border-color);
+}
+
+.timeline-item + .timeline-item {
+  margin-top: 0.3rem;
+}
+
+.timeline-item.now {
+  border-left-color: var(--accent-primary);
+  background: var(--bg-accent-soft);
+}
+
+.timeline-item.next {
+  border-left-color: var(--accent-gold);
+}
+
+.timeline-time {
+  min-width: 3rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--accent-primary);
+  padding-top: 0.1rem;
+}
+
 .streak-banner {
   margin-top: 0.55rem;
   font-size: 0.8rem;
