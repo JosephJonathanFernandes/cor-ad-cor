@@ -29,7 +29,7 @@ Deeper checks (run what the change touches):
 
 4. `.venv\Scripts\python scripts\smoke_api.py` - every API route and write roundtrip on a throwaway database (API changes).
 5. `.venv\Scripts\python scripts\check_dom_ids.py` - JS id references vs `index.html` (frontend changes).
-6. `node --check app\static\app.js` and `node --check app\static\sw.js` (Node is available locally but is not a project dependency).
+6. `node --check app\static\app.js` and `node --check app\static\sw.js` (Node is available locally but is not a project dependency; CI runs these plus `scripts/check_dom_ids.py`).
 
 ## Procedure
 

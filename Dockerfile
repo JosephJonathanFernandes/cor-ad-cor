@@ -17,6 +17,11 @@ COPY pyproject.toml README.md .env.example ./
 # Pre-build the starter CCC FAISS index so the container starts immediately
 RUN python scripts/ingest_ccc.py
 
+LABEL org.opencontainers.image.title="Cor ad Cor" \
+      org.opencontainers.image.description="Catholic daily liturgical and spiritual companion" \
+      org.opencontainers.image.source="https://github.com/JosephJonathanFernandes/cor-ad-cor" \
+      org.opencontainers.image.licenses="MIT"
+
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

@@ -16,9 +16,14 @@ import httpx
 from bs4 import BeautifulSoup
 from pydantic import BaseModel, Field
 
+from app import __version__
+
 logger = logging.getLogger(__name__)
 
-_USER_AGENT = "CorAdCorCompanion/0.1 (+https://github.com/local/cor-ad-cor)"
+_USER_AGENT = (
+    f"CorAdCorCompanion/{__version__} "
+    "(+https://github.com/JosephJonathanFernandes/cor-ad-cor)"
+)
 
 
 class Reading(BaseModel):

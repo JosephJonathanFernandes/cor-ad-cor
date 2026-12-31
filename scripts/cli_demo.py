@@ -1,4 +1,4 @@
-"""Interactive Phase 1 CLI runner for daily briefing and personal check-in."""
+"""Command-line runner for a daily briefing or personal check-in."""
 
 from __future__ import annotations
 
@@ -16,9 +16,14 @@ from app.services.companion import CompanionService
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Cor ad Cor Phase 1 CLI Demo")
+    parser = argparse.ArgumentParser(description="Cor ad Cor CLI demo")
     parser.add_argument("--date", type=dt.date.fromisoformat, default=None, help="YYYY-MM-DD")
     parser.add_argument("--offline", action="store_true", help="Use offline liturgical sample")
+    parser.add_argument(
+        "--demo",
+        action="store_true",
+        help="Use citation-grounded preview mode without LLM API keys",
+    )
     parser.add_argument(
         "--checkin",
         type=str,
@@ -31,7 +36,7 @@ def main() -> None:
     service = CompanionService.from_settings(settings)
 
     print("=" * 60)
-    print("Cor ad Cor — Daily Mass Companion (Phase 1)")
+    print("Cor ad Cor — Daily Mass Companion")
     print("=" * 60)
 
     if args.checkin:
@@ -39,9 +44,14 @@ def main() -> None:
             user_message=args.checkin,
             target_date=args.date,
             offline=args.offline,
+            demo=args.demo,
         )
     else:
-        reply = service.daily_briefing(target_date=args.date, offline=args.offline)
+        reply = service.daily_briefing(
+            target_date=args.date,
+            offline=args.offline,
+            demo=args.demo,
+        )
 
     print(f"Date: {reply.liturgy.date} | Season: {reply.liturgy.season}")
     print(f"Celebration: {reply.liturgy.celebration_title}")

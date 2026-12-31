@@ -301,6 +301,24 @@ def create_app(
     application = FastAPI(
         title="Cor ad Cor — Catholic Daily Liturgical Companion",
         version=__version__,
+        description=(
+            "A local-first Catholic daily companion grounded in Sacred Scripture and the "
+            "Catechism of the Catholic Church (CCC §1–2865). Provides today's Mass readings, "
+            "liturgical calendar and obligations, devotions, guided prayer flows with citation "
+            "verification, and private SQLite-backed spiritual journaling. "
+            "Interactive docs: `/docs`; health: `/health`."
+        ),
+        contact={"name": "Cor ad Cor", "url": "https://github.com/JosephJonathanFernandes/cor-ad-cor"},
+        license_info={"name": "MIT", "url": "https://opensource.org/licenses/MIT"},
+        openapi_tags=[
+            {"name": "liturgy", "description": "Daily readings, saints, calendar, and verse/timeline"},
+            {"name": "scripture", "description": "Catholic canon, passage lookup, and Bible reading plan"},
+            {"name": "catechism", "description": "CCC search, exact lookup, and Catechism-in-a-Year"},
+            {"name": "devotions", "description": "Rosary, Stations, Chaplets, Holy Hour, and litanies"},
+            {"name": "companion", "description": "Guided spiritual reflections (sync and SSE streaming)"},
+            {"name": "personal", "description": "Local journal, bookmarks, intentions, novenas, and backups"},
+            {"name": "delivery", "description": "Audio voice-notes and Telegram integration"},
+        ],
         lifespan=lifespan,
     )
 

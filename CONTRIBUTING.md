@@ -20,12 +20,15 @@ No API keys are required for development: the app falls back to Preview Mode and
 Every change must pass:
 
 ```powershell
-.venv\Scripts\ruff check .
-.venv\Scripts\mypy
-.venv\Scripts\pytest --cov=app --cov-report=term-missing
+.venv\Scripts\python -m ruff check .
+.venv\Scripts\python -m mypy
+.venv\Scripts\python -m pytest -q --cov=app --cov-report=term
+.venv\Scripts\python scripts\smoke_api.py
+.venv\Scripts\python scripts\check_dom_ids.py
+node --check app\static\app.js
 ```
 
-CI runs the same commands (`.github/workflows/ci.yml`).
+CI runs the same checks (`.github/workflows/ci.yml`) with a 75% coverage floor.
 
 ## Guidelines
 
@@ -45,7 +48,7 @@ CI runs the same commands (`.github/workflows/ci.yml`).
 1. Add the data source or service logic under `app/`.
 2. Expose it through `app/main.py` (sync and, where useful, SSE streaming variants).
 3. Add a pytest covering the happy path and one failure mode.
-4. Update `README.md` and `CHANGELOG.md`.
+4. Update `app/__init__.py` (`__version__`), `README.md`, and `CHANGELOG.md`.
 
 ## Pastoral Boundary
 
